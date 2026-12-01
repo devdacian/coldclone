@@ -45,7 +45,11 @@ Exact extraction covers package-lock, Yarn Classic, structurally validated Yarn
 Berry `npm:` locators (lockfile `__metadata.version` 6, 7, 8, 9 and 10; any other
 generation keeps a version-scoped hit), structurally validated pnpm package keys/importer
 versions (`overrides:` selectors are not install records; importer versions may
-carry a peer suffix such as `1.7.7(debug@4.3.7)`), Bun (`bun.lock` text and the binary `bun.lockb`, formats 2 and 3), and
+carry a peer suffix such as `1.7.7(debug@4.3.7)`; a lockfile that starts with
+`---` is split the way pnpm splits it, after a BOM strip and CRLF-to-LF, at the
+first `\n---\n` into the env lockfile and the main lockfile, each verified on
+its own, with `configDependencies` / `packageManagerDependencies` importer
+entries checked like other dependencies), Bun (`bun.lock` text and the binary `bun.lockb`, formats 2 and 3), and
 Cargo. npm-family package managers download a recorded tarball URL verbatim
 (package-lock and Yarn Classic `resolved`, pnpm `resolution.tarball`, Bun's
 tarball field), and a hand-edited lockfile can forge the matching `integrity`
@@ -57,8 +61,15 @@ the hit. Integrity metadata is ignored. A `bun.lockb` whose binary layout does
 not validate fails the gate closed, as does a `yarn.lock` / `pnpm-lock.yaml`
 with an escape sequence in a quoted value (lockfile writers emit none, and it
 can spell a name or URL a line-based scan cannot see), a quoted value spanning
-lines, or a YAML tag, anchor, alias, or merge key. Unrecognized top-level lines
-keep a version-scoped hit instead of clearing it.
+lines, a YAML tag, anchor, alias, or merge key, a line break `str.splitlines()`
+honours but YAML does not (`\v`, `\f`, `\x1c`-`\x1e`, `\x85`, U+2028, U+2029), or
+(pnpm) any other document marker: a `---` or `...` line pnpm's split does not
+consume (a third document, a `--- ` near-miss separator, a marker with inline
+content) or a `%` directive. Unrecognized top-level lines keep a version-scoped hit
+instead of clearing it. Any hit kept because its locked release could not be
+established (an untrusted or out-of-subset parse, a foreign tarball, or the
+extraction budget) is still a refusal, and its `HIT:` line is followed by a
+`VERSION UNVERIFIED:` line.
 
 Python exact extraction (`PyPI`) covers three files. PEP 440 equality applies
 (`1.82.7.0` is `1.82.7`; local `+tag` versions are untrusted):

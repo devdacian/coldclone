@@ -281,8 +281,11 @@ _CARGO_QUOTED_KEY_RE = re.compile(
 _CARGO_IDENTITY_LIKE_RE = re.compile(
     r"^\s*(?:name|version)(?=\s|=)"
 )
+# Breaks `str.splitlines()` honours that YAML 1.2 (and `_YAML_LINE_BREAK_RE`)
+# does not.
+_YAML_SPLITLINES_ONLY_BREAK_RE = re.compile(r"[\v\f\x1c-\x1e\x85\u2028\u2029]")
 _CARGO_INVALID_LINE_BREAK_RE = re.compile(
-    r"[\v\f\x1c-\x1e\x85\u2028\u2029]|\r(?!\n)"
+    _YAML_SPLITLINES_ONLY_BREAK_RE.pattern + r"|\r(?!\n)"
 )
 _SEMVER_IDENTIFIER = r"(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
 _EXACT_SEMVER_RE = re.compile(
@@ -319,6 +322,10 @@ class IocHit:
     version_evidence: dict[str, tuple[tuple[str, int], ...]] = field(
         default_factory=dict
     )
+    # Kept only because a VERSION-scoped package's locked version could not be
+    # established (lockfile outside the supported subset, or extraction budget
+    # spent): still a refusal, but reported as unverified, not as a match.
+    version_unverified: bool = False
     whole_file_kind: str | None = None
     affected_set_complete: dict[str, int] = field(default_factory=dict)
     lockfile_text: str | None = field(default=None, repr=False, compare=False)
@@ -1642,15 +1649,81 @@ def _pnpm_resolution(
     return raw, fields
 
 
+# pnpm (11's TypeScript reader and 12's Rust one, `yaml_documents.rs`) splits
+# a lockfile that starts with `---\n` at its first `\n---\n`, after stripping
+# a BOM and rewriting CRLF as LF: the env lockfile (configDependencies,
+# packageManagerDependencies) before it, the main lockfile, parsed as ONE YAML
+# document, after it. With no separator, pnpm 12 reads an env-only file (less
+# a closing `---` line) and pnpm 11 reads neither document; scanning that text
+# as one document either way can only add records.
+_PNPM_DOCUMENT_START = "---\n"
+_PNPM_DOCUMENT_SEPARATOR = "\n---\n"
+# Anything else a YAML parser could read as a document boundary or directive.
+_YAML_DOCUMENT_MARKER_RE = re.compile(r"(?:---|\.\.\.)(?:[ \t]|$)|%")
+
+
+def _split_pnpm_yaml_documents(text: str) -> list[str] | None:
+    """Split a pnpm lockfile into its documents as pnpm does; None if ambiguous.
+
+    A file without a leading `---\\n` is one document, unchanged. An empty main
+    document (nothing after the separator but blanks or comments) installs
+    nothing and is dropped. Any other marker-like line (`---` or `...` starting
+    a line, or a `%` directive), which pnpm's split ignores but a YAML parser
+    would honour or reject, fails closed.
+    """
+    normalized = text.removeprefix("\ufeff").replace("\r\n", "\n")
+    if not normalized.startswith(_PNPM_DOCUMENT_START):
+        documents = [text]
+    else:
+        rest = normalized[len(_PNPM_DOCUMENT_START):]
+        separator = rest.find(_PNPM_DOCUMENT_SEPARATOR)
+        if separator < 0:
+            documents = [rest.removesuffix("\n---")]
+        else:
+            main = rest[separator + len(_PNPM_DOCUMENT_SEPARATOR):]
+            documents = [rest[:separator + 1]]
+            if any(
+                line.strip() and not line.lstrip().startswith("#")
+                for line in _YAML_LINE_BREAK_RE.split(main)
+            ):
+                documents.append(main)
+    for document in documents:
+        if any(
+            _YAML_DOCUMENT_MARKER_RE.match(line)
+            # pnpm strips a BOM, so a marker right after one is still a marker.
+            for line in _YAML_LINE_BREAK_RE.split(document.removeprefix("\ufeff"))
+        ):
+            return None
+    return documents
+
+
 def _extract_pnpm_lock_version_info(
     lockfile: Path, package: str, text: str | None = None
 ) -> LockfilePackageVersions:
     try:
         if text is None:
             text = lockfile.read_text(encoding="utf-8", errors="strict")
-        lines = text.splitlines()
     except (OSError, UnicodeError):
         return LockfilePackageVersions(mixed_or_untrusted=True)
+    documents = _split_pnpm_yaml_documents(text)
+    if documents is None:
+        return LockfilePackageVersions(mixed_or_untrusted=True)
+    # pnpm installs from both documents, so the versions are their union and
+    # either one being untrusted taints the file.
+    versions: set[str] = set()
+    untrusted = False
+    for document in documents:
+        info = _extract_pnpm_document_version_info(document.splitlines(), package)
+        versions.update(info.versions)
+        untrusted = untrusted or info.mixed_or_untrusted
+    return LockfilePackageVersions(
+        versions=tuple(sorted(versions)), mixed_or_untrusted=untrusted
+    )
+
+
+def _extract_pnpm_document_version_info(
+    lines: list[str], package: str
+) -> LockfilePackageVersions:
     index = _yaml_mapping_index(lines)
     nodes = index.nodes
     root_by_key: dict[str, list[int]] = {}
@@ -1811,7 +1884,12 @@ def _extract_pnpm_lock_version_info(
             # writes `integrity`), so it must be exactly this release's tarball.
             untrusted = True
 
-    allowed_maps = {"dependencies", "devDependencies", "optionalDependencies"}
+    # The env document's importer installs configDependencies (which can carry
+    # a pnpmfile) and the package manager itself: verify them like the others.
+    allowed_maps = {
+        "dependencies", "devDependencies", "optionalDependencies",
+        "configDependencies", "packageManagerDependencies",
+    }
     importer_sections = root_by_key.get("importers", [])
     if len(importer_sections) > 1:
         untrusted = True
@@ -3621,6 +3699,20 @@ def _requirements_foreign_codec(raw: bytes) -> bool:
 
 def _has_unsupported_identity_encoding(lockfile_name: str, text: str) -> bool:
     """Reject encodings our bounded exact extractors cannot safely interpret."""
+    if lockfile_name in _YAML_LOCKFILES and _YAML_SPLITLINES_ONLY_BREAK_RE.search(
+        text
+    ):
+        # The extractors' and the line grep's `str.splitlines()` break on these
+        # where this gate does not (js-yaml reads `\x85`/U+2028/U+2029 as line
+        # content and rejects the rest), so a quoted value can look closed
+        # here and swallow later records there.
+        return True
+    if lockfile_name == "pnpm-lock.yaml":
+        documents = _split_pnpm_yaml_documents(text)
+        return documents is None or any(
+            _yaml_has_unsupported_quoting(document, yarn_classic=False)
+            for document in documents
+        )
     if lockfile_name in _YAML_LOCKFILES:
         return _yaml_has_unsupported_quoting(
             text,
@@ -4213,14 +4305,16 @@ def classify_ioc_hits(
         if extraction_count > _VERSION_EXTRACTION_LIMIT_PER_LOCKFILE:
             # Refuse rather than perform attacker-amplified reparsing or clear a
             # candidate whose exact version was not established within budget.
-            classified.append(hit)
+            classified.append(replace(hit, version_unverified=True))
             continue
 
         version_info = _extract_lockfile_version_info(
             hit.lockfile, hit.ioc, hit.lockfile_text, kind
         )
         if version_info.mixed_or_untrusted:
-            classified.append(hit)
+            # Fail closed, and report it as unverified: this lockfile's locked
+            # release of the package could not be established.
+            classified.append(replace(hit, version_unverified=True))
             continue
         if not version_info.versions:
             # The exact extractor found no installed package record. The grep
@@ -4431,6 +4525,12 @@ def main() -> int:
                         f"       locked versions: {versions}  "
                         f"ecosystem: {hit.ecosystem or 'unknown'}  "
                         f"verification: {hit.verification}",
+                        file=sys.stderr,
+                    )
+                if hit.version_unverified:
+                    print(
+                        "       VERSION UNVERIFIED: the locked release could not "
+                        "be checked against the listed versions",
                         file=sys.stderr,
                     )
         return 2

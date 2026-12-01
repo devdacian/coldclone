@@ -1421,6 +1421,415 @@ def test_pnpm_cross_generation_package_key_layouts_fall_back(
     assert _scan_hits(repo, policy)[0].verification == "name-only"
 
 
+# pnpm's env lockfile: a leading `---` document (configDependencies,
+# packageManagerDependencies) before the main lockfile document.
+def _pnpm_env_document(packages: str = "", importer: str = "") -> str:
+    return (
+        "---\n"
+        "lockfileVersion: '9.0'\n"
+        "\n"
+        "importers:\n"
+        "\n"
+        "  .:\n"
+        "    configDependencies: {}\n"
+        "    packageManagerDependencies:\n"
+        "      pnpm:\n"
+        "        specifier: 12.21.0\n"
+        "        version: 12.21.0\n"
+        + importer
+        + "\n"
+        "packages:\n"
+        "\n"
+        "  pnpm@12.21.0:\n"
+        "    resolution: {integrity: sha512-pnpm}\n"
+        "    hasBin: true\n"
+        + packages
+        + "\n"
+        "snapshots:\n"
+        "\n"
+        "  pnpm@12.21.0: {}\n"
+        "\n"
+    )
+
+
+def _pnpm_main_document(keyv_version: str) -> str:
+    return (
+        "---\n"
+        "lockfileVersion: '9.0'\n"
+        "\n"
+        "settings:\n"
+        "  autoInstallPeers: true\n"
+        "\n"
+        "importers:\n"
+        "\n"
+        "  .:\n"
+        "    dependencies:\n"
+        "      keyv:\n"
+        f"        specifier: {keyv_version}\n"
+        f"        version: {keyv_version}\n"
+        "      keyv-retry:\n"
+        "        specifier: 1.0.0\n"
+        f"        version: 1.0.0(keyv@{keyv_version})\n"
+        "\n"
+        "packages:\n"
+        "\n"
+        "  keyv-retry@1.0.0:\n"
+        "    resolution: {integrity: sha512-retry}\n"
+        "    peerDependencies:\n"
+        "      keyv: 4.x || 6.x\n"
+        "\n"
+        f"  keyv@{keyv_version}:\n"
+        "    resolution: {integrity: sha512-keyv}\n"
+        "\n"
+        "snapshots:\n"
+        "\n"
+        f"  keyv-retry@1.0.0(keyv@{keyv_version}):\n"
+        "    dependencies:\n"
+        f"      keyv: {keyv_version}\n"
+        "\n"
+        f"  keyv@{keyv_version}: {{}}\n"
+    )
+
+
+def test_pnpm_env_lockfile_documents_are_each_verified(tmp_path: Path) -> None:
+    """A two-document lockfile resolves per document, so a clean pin clears."""
+    policy = _policy(
+        tmp_path / "ioc.txt", "keyv", "VERSION: npm | keyv | 6.0.0"
+    )
+    clean = tmp_path / "clean"
+    clean.mkdir()
+    (clean / "pnpm-lock.yaml").write_text(
+        _pnpm_env_document() + _pnpm_main_document("4.5.4"), encoding="utf-8"
+    )
+    assert _scan_hits(clean, policy) == []
+
+    pinned = tmp_path / "pinned"
+    pinned.mkdir()
+    (pinned / "pnpm-lock.yaml").write_text(
+        _pnpm_env_document() + _pnpm_main_document("6.0.0"), encoding="utf-8"
+    )
+    hits = _scan_hits(pinned, policy)
+    assert [(hit.versions, hit.verification) for hit in hits] == [
+        (("6.0.0",), "ioc-list-version-match")
+    ]
+    assert not hits[0].version_unverified
+
+
+def test_pnpm_env_document_packages_and_importers_are_scanned(
+    tmp_path: Path,
+) -> None:
+    """The env document installs too: its records cannot hide a listed release."""
+    policy = _policy(
+        tmp_path / "ioc.txt", "keyv", "VERSION: npm | keyv | 6.0.0"
+    )
+    in_packages = tmp_path / "in-packages"
+    in_packages.mkdir()
+    (in_packages / "pnpm-lock.yaml").write_text(
+        _pnpm_env_document(
+            packages="\n  keyv@6.0.0:\n    resolution: {integrity: sha512-bad}\n"
+        )
+        + _pnpm_main_document("4.5.4"),
+        encoding="utf-8",
+    )
+    hits = _scan_hits(in_packages, policy)
+    assert [hit.versions for hit in hits] == [("6.0.0",)]
+
+    # A config dependency with no package record cannot be verified: it stays.
+    in_importer = tmp_path / "in-importer"
+    in_importer.mkdir()
+    (in_importer / "pnpm-lock.yaml").write_text(
+        _pnpm_env_document(
+            importer="    configDependencies:\n"
+            "      keyv:\n"
+            "        specifier: 6.0.0\n"
+            "        version: 6.0.0\n"
+        ).replace("    configDependencies: {}\n", "", 1)
+        + _pnpm_main_document("4.5.4"),
+        encoding="utf-8",
+    )
+    hits = _scan_hits(in_importer, policy)
+    assert len(hits) == 1
+    assert hits[0].version_unverified
+
+
+@pytest.mark.parametrize(
+    "tamper",
+    [
+        lambda env, main: env + main.replace("---\n", "--- keyv@6.0.0\n", 1),
+        lambda env, main: env + "...\n" + main,
+        lambda env, main: "%YAML 1.2\n" + env + main,
+        lambda env, main: env + main + "---\n" + main[4:],  # a third document
+        lambda env, main: env + "---\n" + main,  # an empty document
+    ],
+    ids=["inline-marker", "end-marker", "directive", "three-docs", "empty-doc"],
+)
+def test_pnpm_ambiguous_document_structure_fails_closed(
+    tmp_path: Path, tamper
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    lockfile = repo / "pnpm-lock.yaml"
+    lockfile.write_text(
+        tamper(_pnpm_env_document(), _pnpm_main_document("4.5.4")),
+        encoding="utf-8",
+    )
+    policy = _policy(
+        tmp_path / "ioc.txt", "keyv", "VERSION: npm | keyv | 6.0.0"
+    )
+    iocs, _ = ioc_scan.load_ioc_list(policy)
+    lockfiles, _, _ = ioc_scan.discover_lockfiles(repo)
+    name_hits, unreadable = ioc_scan.ioc_grep(lockfiles, iocs, root=repo)
+    assert unreadable == [lockfile]
+    assert ioc_scan._extract_pnpm_lock_version_info(
+        lockfile, "keyv"
+    ).mixed_or_untrusted
+    hits = ioc_scan.classify_ioc_hits(name_hits)
+    assert hits and all(hit.version_unverified for hit in hits)
+
+
+@pytest.mark.parametrize(
+    "transform",
+    [
+        lambda text: "\ufeff" + text,
+        lambda text: text.replace("\n", "\r\n"),
+        lambda text: "\ufeff" + text.replace("\n", "\r\n"),
+    ],
+    ids=["bom", "crlf", "bom-crlf"],
+)
+def test_pnpm_env_lockfile_split_normalizes_like_pnpm(
+    tmp_path: Path, transform
+) -> None:
+    """pnpm strips a BOM and rewrites CRLF before splitting; so does the scan."""
+    policy = _policy(
+        tmp_path / "ioc.txt", "keyv", "VERSION: npm | keyv | 6.0.0"
+    )
+    for version, expected in (("4.5.4", []), ("6.0.0", [("6.0.0",)])):
+        repo = tmp_path / version
+        repo.mkdir()
+        (repo / "pnpm-lock.yaml").write_bytes(transform(
+            _pnpm_env_document() + _pnpm_main_document(version)
+        ).encode("utf-8"))
+        assert [hit.versions for hit in _scan_hits(repo, policy)] == expected
+
+
+@pytest.mark.parametrize(
+    "lock",
+    [
+        "",
+        "\n\n",
+        "# generated\n",
+        # env-only: pnpm drops a closing `---` line with no newline after it
+        _pnpm_env_document() + "---",
+        # an empty main document after the separator installs nothing
+        _pnpm_env_document() + "---\n# nothing\n",
+    ],
+    ids=["empty", "blank", "comment-only", "env-only", "empty-main"],
+)
+def test_pnpm_documents_without_records_are_readable(
+    tmp_path: Path, lock: str
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "pnpm-lock.yaml").write_text(lock, encoding="utf-8")
+    policy = _policy(
+        tmp_path / "ioc.txt", "keyv", "VERSION: npm | keyv | 6.0.0"
+    )
+    assert _scan_hits(repo, policy) == []  # also asserts nothing is unreadable
+
+
+@pytest.mark.parametrize(
+    "version,expected", [("4.5.4", []), ("6.0.0", [("6.0.0",)])]
+)
+def test_pnpm_env_lockfile_with_empty_main_document_is_verified(
+    tmp_path: Path, version: str, expected: list
+) -> None:
+    """pnpm 11's writeEnvLockfile emits `---\\n<env>\\n---\\n` before any main
+    lockfile exists: the empty main is dropped, the config dependency verified."""
+    env = _pnpm_env_document(
+        packages=f"\n  keyv@{version}:\n    resolution: {{integrity: sha512-k}}\n",
+        importer="    configDependencies:\n"
+        "      keyv:\n"
+        f"        specifier: {version}\n"
+        f"        version: {version}\n",
+    ).replace("    configDependencies: {}\n", "", 1)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "pnpm-lock.yaml").write_text(env + "---\n", encoding="utf-8")
+    policy = _policy(
+        tmp_path / "ioc.txt", "keyv", "VERSION: npm | keyv | 6.0.0"
+    )
+    assert [hit.versions for hit in _scan_hits(repo, policy)] == expected
+
+
+@pytest.mark.parametrize(
+    "separator",
+    ["--- \n", "---\t\n", "---\r"],
+    ids=["trailing-space", "trailing-tab", "lone-cr"],
+)
+def test_pnpm_separator_pnpm_does_not_split_on_fails_closed(
+    tmp_path: Path, separator: str
+) -> None:
+    """pnpm splits only at an exact `\\n---\\n`; a near-miss is ambiguous."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    lockfile = repo / "pnpm-lock.yaml"
+    text = _pnpm_env_document() + separator + _pnpm_main_document("4.5.4")[4:]
+    lockfile.write_bytes(text.encode("utf-8"))
+    # Pass the scanner's own text: `read_text()` would translate a lone CR.
+    assert ioc_scan._extract_pnpm_lock_version_info(
+        lockfile, "keyv", text
+    ).mixed_or_untrusted
+    assert ioc_scan._has_unsupported_identity_encoding("pnpm-lock.yaml", text)
+
+
+@pytest.mark.parametrize("bom", ["", "\ufeff"], ids=["plain", "bom"])
+def test_pnpm_marker_with_inline_content_fails_closed_after_bom(
+    tmp_path: Path, bom: str
+) -> None:
+    """pnpm strips a BOM, so `--- {...}` after one is still a document marker."""
+    text = bom + (
+        "--- {lockfileVersion: '9.0', packages: "
+        "{keyv@6.0.0: {resolution: {integrity: sha512-x}}}}\n"
+    )
+    assert ioc_scan._split_pnpm_yaml_documents(text) is None
+    assert ioc_scan._has_unsupported_identity_encoding("pnpm-lock.yaml", text)
+
+
+@pytest.mark.parametrize("line_break", ["\u2028", "\u2029", "\x85", "\x0b", "\x0c"])
+@pytest.mark.parametrize("lockfile_name", ["pnpm-lock.yaml", "yarn.lock"])
+def test_yaml_lockfile_splitlines_only_breaks_fail_closed(
+    tmp_path: Path, line_break: str, lockfile_name: str
+) -> None:
+    """`str.splitlines()` breaks where YAML does not: a quoted value the gate
+    reads as closed could otherwise fold later records away from the extractor."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    lockfile = repo / lockfile_name
+    if lockfile_name == "pnpm-lock.yaml":
+        body = (
+            "lockfileVersion: '9.0'\n"
+            "packages:\n"
+            "  aaa@1.0.0:\n"
+            "    resolution: {integrity: sha512-d}\n"
+            f"    deprecated: 'x:{line_break}      [z'\n"
+            "  keyv@6.0.0:\n"
+            "    resolution: {integrity: sha512-x}\n"
+            "settings:\n"
+            "  note: \"']\"\n"
+        )
+    else:
+        body = (
+            f'aaa@^1.0.0:\n  version "1.0.0"\n  note "x:{line_break}  [z"\n\n'
+            'keyv@^6.0.0:\n  version "6.0.0"\n'
+        )
+    lockfile.write_text(body, encoding="utf-8")
+    assert ioc_scan._has_unsupported_identity_encoding(lockfile_name, body)
+    policy = _policy(
+        tmp_path / "ioc.txt", "keyv", "VERSION: npm | keyv | 6.0.0"
+    )
+    iocs, _ = ioc_scan.load_ioc_list(policy)
+    lockfiles, _, _ = ioc_scan.discover_lockfiles(repo)
+    _, unreadable = ioc_scan.ioc_grep(lockfiles, iocs, root=repo)
+    assert unreadable == [lockfile]
+
+
+_UNVERIFIED_LINE = (
+    "       VERSION UNVERIFIED: the locked release could not be checked against "
+    "the listed versions\n"
+)
+
+
+def test_unverified_version_hit_is_reported_as_unverified(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """One banner for every hit; only the per-hit line marks an unverified one."""
+    policy = _policy(
+        tmp_path / "ioc.txt", "keyv", "VERSION: npm | keyv | 6.0.0"
+    )
+    unverified_lock = (
+        "lockfileVersion: '9.0'\n"
+        "lockfileVersion: '9.0'\n"
+        "packages:\n"
+        "  keyv@4.5.4:\n"
+        "    resolution: {integrity: sha512-test}\n"
+    )
+    unverified = tmp_path / "unverified"
+    unverified.mkdir()
+    (unverified / "pnpm-lock.yaml").write_text(unverified_lock, encoding="utf-8")
+    assert _run_main(monkeypatch, unverified, policy) == 2
+    err = capsys.readouterr().err
+    assert "MALICIOUS DEPENDENCY DETECTED" in err
+    assert _UNVERIFIED_LINE in err
+
+    confirmed = tmp_path / "confirmed"
+    confirmed.mkdir()
+    (confirmed / "pnpm-lock.yaml").write_text(
+        _pnpm_env_document() + _pnpm_main_document("6.0.0"), encoding="utf-8"
+    )
+    assert _run_main(monkeypatch, confirmed, policy) == 2
+    err = capsys.readouterr().err
+    assert "MALICIOUS DEPENDENCY DETECTED" in err
+    assert "VERSION UNVERIFIED" not in err
+
+    # Mixed run: the unverified hit is still labelled beside a confirmed one.
+    mixed = tmp_path / "mixed"
+    (mixed / "a").mkdir(parents=True)
+    (mixed / "b").mkdir()
+    (mixed / "a" / "pnpm-lock.yaml").write_text(
+        _pnpm_env_document() + _pnpm_main_document("6.0.0"), encoding="utf-8"
+    )
+    (mixed / "b" / "pnpm-lock.yaml").write_text(unverified_lock, encoding="utf-8")
+    assert _run_main(monkeypatch, mixed, policy) == 2
+    err = capsys.readouterr().err
+    assert "HIT: keyv@6.0.0  in  a/pnpm-lock.yaml:whole-file" in err
+    assert err.count(_UNVERIFIED_LINE) == 1
+
+    # An escape-spelled key (a `\u0030` escape for the last digit) fails the
+    # encoding gate: the hit stays, labelled like any other unverified hit.
+    obfuscated = tmp_path / "obfuscated"
+    obfuscated.mkdir()
+    (obfuscated / "pnpm-lock.yaml").write_text(
+        "lockfileVersion: '9.0'\n"
+        "importers:\n"
+        "  .:\n"
+        "    dependencies:\n"
+        "      keyv:\n"
+        "        specifier: 6.0.0\n"
+        "        version: 6.0.0\n"
+        "packages:\n"
+        '  "keyv@6.0.\\u0030":\n'
+        "    resolution: {integrity: sha512-test}\n",
+        encoding="utf-8",
+    )
+    assert _run_main(monkeypatch, obfuscated, policy) == 2
+    err = capsys.readouterr().err
+    assert "MALICIOUS DEPENDENCY DETECTED" in err
+    assert _UNVERIFIED_LINE in err
+
+    # A gate-clean lockfile whose recorded tarball is the listed release under
+    # another version's key (pnpm fetches the URL verbatim).
+    tarball = tmp_path / "tarball"
+    tarball.mkdir()
+    (tarball / "pnpm-lock.yaml").write_text(
+        "lockfileVersion: '9.0'\n"
+        "importers:\n"
+        "  .:\n"
+        "    dependencies:\n"
+        "      keyv:\n"
+        "        specifier: 4.5.4\n"
+        "        version: 4.5.4\n"
+        "packages:\n"
+        "  keyv@4.5.4:\n"
+        "    resolution: {integrity: sha512-test, "
+        "tarball: https://registry.npmjs.org/keyv/-/keyv-6.0.0.tgz}\n",
+        encoding="utf-8",
+    )
+    assert _run_main(monkeypatch, tarball, policy) == 2
+    err = capsys.readouterr().err
+    assert "MALICIOUS DEPENDENCY DETECTED" in err
+    assert _UNVERIFIED_LINE in err
+
+
 @pytest.mark.parametrize(
     "source",
     [
