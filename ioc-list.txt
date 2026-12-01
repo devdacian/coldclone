@@ -14,9 +14,10 @@
 # safe. OSV exact-version queries opportunistically supplement this static set.
 # Legacy provenance finalizers may remain in synchronized source data:
 # AFFECTED_SET_COMPLETE: <ecosystem> | <package-name>
-# VERSION ecosystems are npm, crates.io and PyPI, where the scanner has trusted
-# exact extractors (PyPI: uv.lock, poetry.lock, pip requirements-file pins; versions
-# are canonical PEP 440 public versions and names PEP 503-normalized). A VERSION
+# VERSION ecosystems are npm, crates.io, PyPI and RubyGems, where the scanner has
+# trusted exact extractors (PyPI: uv.lock, poetry.lock, pip requirements-file pins;
+# versions are canonical PEP 440 public versions and names PEP 503-normalized.
+# RubyGems: Gemfile.lock GEM-source specs; Gem::Version equality, no platform suffix). A VERSION
 # record whose package has NO plain entry is ecosystem-scoped: it matches only
 # that ecosystem's lockfiles, so a compromised PyPI release does not HALT an
 # unrelated npm/composer namesake. Finalizers are validated but do not affect
@@ -12314,7 +12315,7 @@ zyto
 # source: https://api.github.com/advisories?type=malware&ecosystem=rubygems&published=2026-10-22..2026-11-17 + https://osv.dev — queried 2026-11-17
 # RubyGems install-time recon gems (native-extension stubs beaconing to OAST / Burp
 # Collaborator hosts, env/token exfiltration). Package-wide (no RubyGems exact-version
-# extractor). Excluded as cross-ecosystem collisions with live packages elsewhere: agentic-call-control, brida-frida-hooks, buffer-code-exercise-api, cheesebox, control-character-command-injection, donjon-ledger, dynamic-object-handler, intercom-react-native-example-e2e-tests, node-test-repo, pentest-copilot, solana-keypair, tdesign-vue-mono.
+# extractor as of 2026-11-17; solana-keypair is a RubyGems VERSION record since 2026-12-02). Excluded as cross-ecosystem collisions with live packages elsewhere: agentic-call-control, brida-frida-hooks, buffer-code-exercise-api, cheesebox, control-character-command-injection, donjon-ledger, dynamic-object-handler, intercom-react-native-example-e2e-tests, node-test-repo, pentest-copilot, solana-keypair, tdesign-vue-mono.
 dopc-client
 macs-shoaibs-pro17
 shoaib-unity
@@ -12780,7 +12781,7 @@ ts-hyper-utils
 # Legacy proof-of-concept gems that run code via `gem list`. et_phone_home is also the
 # malicious npm package of the same name (listed in the npm feed block above), so it is a plain
 # entry. NOT listed: xmastree and hacky (live unrelated namesakes on PyPI / npm; no RubyGems
-# exact-version extractor to scope them).
+# exact-version extractor to scope them as of 2026-11-17).
 ancient-city-ruby
 
 # source: https://www.stepsecurity.io/blog/accurasofthire-fake-interview-developer-machines — 2026-11-13
@@ -14624,16 +14625,7 @@ zwhrce
 # source: https://api.github.com/advisories?type=malware&ecosystem=rubygems&published=2026-11-17..2026-12-02 + https://osv.dev — queried 2026-12-02
 # RubyGems install-time recon / credential-stealer gems, including the SleeperGem campaign
 # (https://www.stepsecurity.io/blog/sleepergem-compromised-rubygems-drop-persistent-backdoor).
-# Package-wide (no RubyGems exact-version extractor).
-# Pending RubyGems exact-version support (NOT listed yet: a plain entry would halt every clean
-# release of a legitimate gem or a live namesake elsewhere): hijacked dormant legitimate gems
-# Dendreo 1.1.3, 1.1.4 (GHSA-w42p-3wwv-553c ; MAL-2026-20684) and
-# fastlane-plugin-run_tests_firebase_testlab 0.3.2 (GHSA-fc7h-38xg-h654 ; MAL-2026-20685), yanked;
-# attacker-owned gems whose names collide with live crates.io / npm / PyPI packages:
-# git_credential_manager 2.8.0-2.8.3 (https://osv.dev/vulnerability/MAL-2026-20686), pionex 0.9.1,
-# 0.9.2 (https://github.com/advisories/GHSA-j7x3-2fwf-64gf), solana-keypair 0.1.0
-# (https://osv.dev/vulnerability/MAL-2026-20019), gmo-payment 0.0.99 (https://osv.dev/vulnerability/MAL-2026-20211;
-# its name is a Packagist package component, e.g. upbond/gmo-payment).
+# Package-wide.
 # Excluded as cross-ecosystem collisions with live packages elsewhere (a plain entry would
 # match the namesake): fh-skeleton-web, node-test-repo, secretlens, vuln-app.
 activesupmport
@@ -14654,6 +14646,28 @@ rechargeapps
 ri18nr
 ubnlder
 ubnuler
+
+# source: GHSA / OSV RubyGems malware records above — queried 2026-12-02
+# Exact malicious RubyGems releases, VERSION-only so ecosystem-scoped (Gemfile.lock GEM-source
+# specs, Gem::Version equality): a plain entry would halt every clean release of a hijacked
+# legitimate gem or a live namesake in another ecosystem.
+# RubyGems Dendreo (hijacked dormant legitimate gem, yanked — GHSA-w42p-3wwv-553c ; MAL-2026-20684)
+VERSION: RubyGems | Dendreo | 1.1.3
+VERSION: RubyGems | Dendreo | 1.1.4
+# RubyGems fastlane-plugin-run_tests_firebase_testlab (hijacked dormant legitimate gem, yanked — GHSA-fc7h-38xg-h654 ; MAL-2026-20685)
+VERSION: RubyGems | fastlane-plugin-run_tests_firebase_testlab | 0.3.2
+# RubyGems git_credential_manager (attacker-owned; live crates.io / npm / PyPI namesakes — https://osv.dev/vulnerability/MAL-2026-20686)
+VERSION: RubyGems | git_credential_manager | 2.8.0
+VERSION: RubyGems | git_credential_manager | 2.8.1
+VERSION: RubyGems | git_credential_manager | 2.8.2
+VERSION: RubyGems | git_credential_manager | 2.8.3
+# RubyGems gmo-payment (attacker-owned, removed; Packagist component namesake — https://osv.dev/vulnerability/MAL-2026-20211)
+VERSION: RubyGems | gmo-payment | 0.0.99
+# RubyGems pionex (attacker-owned; live namesakes elsewhere — https://github.com/advisories/GHSA-j7x3-2fwf-64gf)
+VERSION: RubyGems | pionex | 0.9.1
+VERSION: RubyGems | pionex | 0.9.2
+# RubyGems solana-keypair (attacker-owned; live crates.io namesake (Anza) — https://osv.dev/vulnerability/MAL-2026-20019)
+VERSION: RubyGems | solana-keypair | 0.1.0
 
 # source: https://api.github.com/advisories?type=malware&ecosystem=rust&published=2026-11-17..2026-12-02 + https://osv.dev — queried 2026-12-02
 # crates.io malware advisories in the window. Attacker-owned, all versions.

@@ -260,10 +260,10 @@ def test_canonical_policy_has_pinned_version_and_complete_set_shape() -> None:
         ("PyPI", "skillspector", "2.3.10"),
         ("npm", "ext-dom", "1.0.0"),
     }
-    assert len(actual) == 3111
+    assert len(actual) == 3122
     assert expected_sentinels <= actual
-    assert len(iocs) == 11496
-    assert sum(bool(entry.version_evidence) for entry in iocs.values()) == 812
+    assert len(iocs) == 11502
+    assert sum(bool(entry.version_evidence) for entry in iocs.values()) == 818
     assert iocs["litellm"].scope == frozenset({"PyPI"})
     assert iocs["tensorlake"].scope == frozenset({"npm"})
     assert iocs["axios"].scope == frozenset({"npm"})
@@ -281,6 +281,17 @@ def test_canonical_policy_has_pinned_version_and_complete_set_shape() -> None:
     assert iocs["ide-stubs"].scope == frozenset({"npm"})
     assert iocs["toxid"].scope == frozenset({"crates.io"})
     assert iocs["skillspector"].scope == frozenset({"PyPI"})
+    # RubyGems exact releases: ecosystem-scoped, exactly the advisory versions.
+    for gem, versions in {
+        "Dendreo": {"1.1.3", "1.1.4"},
+        "fastlane-plugin-run_tests_firebase_testlab": {"0.3.2"},
+        "git_credential_manager": {"2.8.0", "2.8.1", "2.8.2", "2.8.3"},
+        "gmo-payment": {"0.0.99"},
+        "pionex": {"0.9.1", "0.9.2"},
+        "solana-keypair": {"0.1.0"},
+    }.items():
+        assert iocs[gem].scope == frozenset({"RubyGems"})
+        assert {v for v, _line in iocs[gem].version_evidence["RubyGems"]} == versions
     assert iocs["extension-bold"].scope == frozenset({"npm"})
     assert iocs["engineers"].scope == frozenset({"npm"})
 
@@ -303,7 +314,7 @@ def test_policy_ecosystem_and_extractor_maps_have_bidirectional_parity() -> None
         ioc_scan._LOCKFILE_POLICY_ECOSYSTEMS
     )
     assert ioc_scan._IOC_VERSION_ECOSYSTEMS == frozenset(
-        {"npm", "crates.io", "PyPI"}
+        {"npm", "crates.io", "PyPI", "RubyGems"}
     )
     assert {
         ioc_scan._LOCKFILE_POLICY_ECOSYSTEMS[name]
@@ -315,7 +326,8 @@ def test_policy_ecosystem_and_extractor_maps_have_bidirectional_parity() -> None
     assert {name for name, eco in scope.items() if eco == "PyPI"} == set(
         ioc_scan._PYPI_LOCKFILES
     )
-    assert not {"go.sum", "composer.lock", "Gemfile.lock"} & set(scope)
+    assert scope["Gemfile.lock"] == "RubyGems"
+    assert not {"go.sum", "composer.lock"} & set(scope)
 
 
 def test_trusted_package_lock_intersection_reports_exact_policy_evidence(
@@ -5699,3 +5711,214 @@ def test_include_directory_listing_budget_fails_closed(
     files.update({f"node_modules/pkg{index}": "" for index in range(20)})
     monkeypatch.setattr(ioc_scan, "_DISCOVERY_ENTRY_LIMIT", 10)
     assert _req_main(tmp_path, monkeypatch, files) == 3
+
+
+# --- RubyGems (Gemfile.lock) exact versions -----------------------------------
+
+_GEM_POLICY = ("VERSION: RubyGems | Dendreo | 1.1.3",)
+_GEM_TAIL = "\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  Dendreo\n\nBUNDLED WITH\n   4.1.1\n"
+_RAILS_TAIL = _GEM_TAIL.replace("  Dendreo\n", "  rails\n")
+
+
+def _gem_lock(*rows: str, tail: str = _GEM_TAIL) -> str:
+    return (
+        "GEM\n  remote: https://rubygems.org/\n  specs:\n"
+        + "".join(f"{row}\n" for row in rows)
+        + tail
+    )
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        (_gem_lock("    Dendreo (1.1.2)"), 0),
+        (_gem_lock("    Dendreo (1.1.3)"), 2),
+        # Gem::Version equality, not text equality.
+        (_gem_lock("    Dendreo (1.1.3.0)"), 2),
+        (_gem_lock("    Dendreo (1.1.30)"), 0),
+        (_gem_lock("    Dendreo (1.1.3.1)"), 0),
+        # Every platform variant counts; the platform is not part of the version.
+        (_gem_lock("    Dendreo (1.1.3-x86_64-linux)"), 2),
+        (_gem_lock("    Dendreo (1.1.2-arm64-darwin)"), 0),
+        (_gem_lock("    Dendreo (1.1.2)", "    Dendreo (1.1.3-java)"), 2),
+        # Named only in metadata: no resolved release in this file.
+        (_gem_lock("    rails (7.1.0)", "      Dendreo (>= 1.0)", tail=_RAILS_TAIL), 0),
+        (_gem_lock("    rails (7.1.0)", tail=_RAILS_TAIL
+                   + "\nCHECKSUMS\n  Dendreo (1.1.3) sha256=00\n"), 0),
+        # CRLF is Bundler's own split; an unusual published name elsewhere is fine.
+        (_gem_lock("    Dendreo (1.1.2)").replace("\n", "\r\n"), 0),
+        (_gem_lock("    _ (1.4)", "    Dendreo (1.1.2)"), 0),
+        # Bundler 4.1 metadata sections.
+        (_gem_lock("    Dendreo (1.1.2)", tail=_GEM_TAIL
+                   + "\nCONTENT ADDRESSES\n  Dendreo (1.1.2-x86_64-linux) 0123abcd\n"
+                   "\nRUBY ABIS\n  3.4\n\nOVERRIDES\n  Dendreo (>= 1.0)\n"), 0),
+        (_gem_lock("    Dendreo (1.1.3)", tail=_GEM_TAIL
+                   + "\nCONTENT ADDRESSES\n  Dendreo (1.1.3-x86_64-linux) 0123abcd\n"
+                   "\nRUBY ABIS\n  3.4\n\nOVERRIDES\n  Dendreo (>= 1.0)\n"), 2),
+        # A plugin source beside the target is fine; a plugin-resolved target is not.
+        ("PLUGIN SOURCE\n  type: example\n  Custom_Key: x\n  specs:\n    other (1.0)\n\n"
+         + _gem_lock("    Dendreo (1.1.2)"), 0),
+        ("PLUGIN SOURCE\n  type: example\n  specs:\n    Dendreo (1.1.2)\n\n"
+         + _gem_lock("    rails (7.1.0)"), 2),
+        # GIT / PATH specs carry gemspec versions, not registry releases.
+        (_gem_lock("    Dendreo (1.1.2)")
+         + "\nGIT\n  remote: https://example.invalid/d.git\n  revision: abc\n  specs:\n"
+         "    Dendreo (1.1.2)\n", 2),
+        ("PATH\n  remote: vendor/d\n  specs:\n    Dendreo (1.1.2)\n\n"
+         + _gem_lock("    Dendreo (1.1.2)"), 2),
+        # Anything Bundler might read differently keeps the hit.
+        ("FOO\n  x\n\n" + _gem_lock("    Dendreo (1.1.2)"), 2),
+        (_gem_lock("    Dendreo (1.1.2)").replace("GEM\n", "GEM \n", 1), 2),
+        ("\ufeff" + _gem_lock("    Dendreo (1.1.2)"), 2),
+        (_gem_lock("    Dendreo (1.1.2)\r    Dendreo (1.1.3)"), 2),
+        (_gem_lock("    Dendreo (1.1.2)", tail="\r"), 2),
+        (_gem_lock("    Dendreo (1.1.2)", tail=_GEM_TAIL.replace("  ruby\n", "  ruby\r\r\n")), 2),
+        (_gem_lock("    Dendreo (1.1.2)", tail=_GEM_TAIL + "  =======\n"), 2),
+        ("    Dendreo (1.1.2)\n", 2),
+        ("GEM\n  remote: https://rubygems.org/\n\nDEPENDENCIES\n  Dendreo\n", 2),
+        ("GEM\n    Dendreo (1.1.2)\n  specs:\n", 2),
+        (_gem_lock("    Dendreo (1.1.2) x"), 2),
+        (_gem_lock("\tDendreo (1.1.2)"), 2),
+        (_gem_lock("    Dendreo (1.1.2-)"), 2),
+        (_gem_lock("    rails (7.1.0)", "  specs:", "    Dendreo (1.1.2)"), 2),
+        # A dependency row with no spec before it: Bundler cannot parse it.
+        (_gem_lock("      Dendreo (>= 1.0)", "    rails (7.1.0)"), 2),
+        # Bundler keeps its last spec across source headers: this attaches to `other`.
+        ("PATH\n  remote: vendor/o\n  specs:\n    other (1.0)\n\n"
+         + _gem_lock("      Dendreo (>= 1.0)", "    rails (7.1.0)"), 0),
+        # Bundler reads `x! (v)` as gem `x` with a pin marker and no version.
+        (_gem_lock("    Dendreo (1.1.2)", "    rails! (7.1.0)"), 2),
+        (_gem_lock("    Dendreo (1.1.2)").encode() + b"   4.1.1 \xff\n", 2),
+    ],
+)
+def test_gemfile_lock_exact_versions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str | bytes, expected: int
+) -> None:
+    assert _pypi_scan(tmp_path, monkeypatch, "Gemfile.lock", content, *_GEM_POLICY) == expected
+
+
+@pytest.mark.parametrize(
+    ("policy_version", "locked", "expected"),
+    [
+        ("1.0.rc1", "1.0.rc1.0", 2),
+        ("1.0.rc1", "1.0.rc2", 0),
+        ("1.0.a", "1.a", 2),
+        ("1.a.0.b", "1.a.b", 2),
+        ("1.1.3.0", "1.1.3", 2),
+    ],
+)
+def test_gemfile_lock_versions_compare_as_gem_versions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    policy_version: str, locked: str, expected: int,
+) -> None:
+    content = _gem_lock(f"    Dendreo ({locked})")
+    record = f"VERSION: RubyGems | Dendreo | {policy_version}"
+    assert _pypi_scan(tmp_path, monkeypatch, "Gemfile.lock", content, record) == expected
+
+
+def test_gemfile_lock_lists_a_gem_named_underscore(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record = "VERSION: RubyGems | _ | 1.4"
+    for version, expected in (("1.4", 2), ("1.3", 0)):
+        content = _gem_lock(f"    _ ({version})", "    Dendreo (1.1.2)")
+        assert _pypi_scan(tmp_path, monkeypatch, "Gemfile.lock", content, record) == expected
+
+
+def test_gemfile_lock_path_only_read_keeps_line_endings(tmp_path: Path) -> None:
+    lockfile = tmp_path / "Gemfile.lock"
+    lockfile.write_bytes(_gem_lock("    Dendreo (1.1.2)").encode() + b"\r")
+    assert ioc_scan._extract_lockfile_version_info(
+        lockfile, "Dendreo"
+    ).mixed_or_untrusted
+    lockfile.write_bytes(_gem_lock("    Dendreo (1.1.2)").replace("\n", "\r\n").encode())
+    assert ioc_scan._extract_lockfile_version_info(
+        lockfile, "Dendreo"
+    ) == ioc_scan.LockfilePackageVersions(versions=("1.1.2",))
+
+
+def test_gemfile_lock_clears_per_file(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    for sub, version in (("a", "1.1.2"), ("b", "1.1.3")):
+        (repo / sub).mkdir(parents=True)
+        (repo / sub / "Gemfile.lock").write_text(
+            _gem_lock(f"    Dendreo ({version})"), encoding="utf-8"
+        )
+    hits = _scan_hits(repo, _policy(tmp_path / "ioc.txt", *_GEM_POLICY))
+    assert [(hit.lockfile.parent.name, hit.versions, hit.ecosystem) for hit in hits] == [
+        ("b", ("1.1.3",), "RubyGems")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "content", "expected"),
+    [
+        ("Gemfile.lock", _gem_lock("    solana-keypair (0.1.0)"), 2),
+        ("Gemfile.lock", _gem_lock("    solana-keypair (0.2.0)"), 0),
+        ("requirements.txt", "solana_keypair==0.1.0\n", 0),
+        ("Cargo.lock", 'version = 4\n\n[[package]]\nname = "solana-keypair"\n'
+         'version = "0.1.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n', 0),
+        ("package-lock.json", json.dumps({"lockfileVersion": 3, "packages": {
+            "node_modules/solana-keypair": {
+                "version": "0.1.0",
+                "resolved": "https://registry.npmjs.org/solana-keypair/-/solana-keypair-0.1.0.tgz",
+            }}}), 0),
+    ],
+)
+def test_rubygems_scoped_entries_only_match_gemfile_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, content: str, expected: int
+) -> None:
+    record = "VERSION: RubyGems | solana-keypair | 0.1.0"
+    assert _pypi_scan(tmp_path, monkeypatch, name, content, record) == expected
+
+
+@pytest.mark.parametrize(
+    ("record", "valid"),
+    [
+        ("Dendreo | 1.1.3", True),
+        ("x | 1.0.0.pre.rc1", True),
+        ("_ | 1.4", True),
+        ("Dendreo | 1.1.3-x86_64-linux", False),
+        ("Dendreo | 1.0.0-rc1", False),
+        ("Dendreo | v1.0", False),
+        ("Dendreo | 1..2", False),
+        ("Dendreo | 1.", False),
+        ("Dendreo | ١.0", False),
+        ("@s/x | 1.0", False),
+        ("a+b | 1.0", False),
+        ("bundler | 2.5.0", False),
+    ],
+)
+def test_rubygems_policy_validation(tmp_path: Path, record: str, valid: bool) -> None:
+    policy = _policy(tmp_path / "ioc.txt", f"VERSION: RubyGems | {record}")
+    if valid:
+        ioc_scan.load_ioc_list(policy)
+    else:
+        with pytest.raises(ioc_scan.IocListError):
+            ioc_scan.load_ioc_list(policy)
+
+
+def test_gemfile_lock_osv_query_uses_rubygems_base_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "Gemfile.lock").write_text(
+        _gem_lock("    Dendreo (1.1.2-x86_64-linux)"), encoding="utf-8"
+    )
+    calls: list[tuple[str, str | None, str]] = []
+
+    def fake_query(
+        package: str, version: str | None = None, *, ecosystem: str
+    ) -> ioc_scan.OsvApiClassification:
+        calls.append((package, version, ecosystem))
+        return ioc_scan.OsvApiClassification(
+            status="success", vulns=[{"id": "MAL-2099-1"}]
+        )
+
+    monkeypatch.setattr(ioc_scan, "query_osv_api", fake_query)
+    hits = _scan_hits(repo, _policy(tmp_path / "ioc.txt", *_GEM_POLICY), use_osv=True)
+    assert calls == [("Dendreo", "1.1.2", "RubyGems")]
+    assert [(hit.versions, hit.verification) for hit in hits] == [
+        (("1.1.2",), "osv-malicious-version-match")
+    ]

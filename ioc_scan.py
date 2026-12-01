@@ -24,8 +24,9 @@ This is an identity-and-version-exact denylist (high precision via exact
 matching; it catches only KNOWN drops, and its few residual false positives fail
 SAFE — see the accepted limitation below). Trusted exact-version evidence is
 extracted locally from npm-family (package-lock, Yarn, pnpm, Bun text and
-binary), Cargo, and Python (uv.lock, poetry.lock, and pip requirements-file
-pins; PEP 440 equality) lockfiles. The pip requirements family
+binary), Cargo, Python (uv.lock, poetry.lock, and pip requirements-file
+pins; PEP 440 equality), and RubyGems (`Gemfile.lock` GEM-source specs;
+Gem::Version equality) lockfiles. The pip requirements family
 (`requirements*.txt`, `*-requirements.txt`, `constraints*.txt`,
 `requirements/*.txt`) is discovered by name, and its `-r` / `-c` includes are
 followed to in-tree files, which are read as requirements whatever their name.
@@ -171,6 +172,7 @@ _LOCKFILE_POLICY_ECOSYSTEMS = {
     "uv.lock": "PyPI",
     "poetry.lock": "PyPI",
     "requirements.txt": "PyPI",
+    "Gemfile.lock": "RubyGems",
 }
 
 # Which ecosystem a lockfile belongs to for ecosystem-scoped (VERSION-only)
@@ -382,7 +384,7 @@ def load_ioc_list(path: Path) -> tuple[dict[str, IocEntry], int | None]:
 
     `stale_days` is days since the `LAST_REFRESHED: YYYY-MM-DD` header, or None
     if absent/malformed. VERSION records form an exact malicious-release set;
-    every one must have a corresponding plain package entry. Legacy
+    a package with VERSION records but no plain entry is ecosystem-scoped. Legacy
     AFFECTED_SET_COMPLETE records are validated and retained as provenance but
     do not affect classification.
     """
@@ -657,8 +659,12 @@ def _is_exact_registry_version(
     npm and crates.io both use SemVer release identities. Requiring the full
     three-part form prevents a malformed policy typo from silently turning an
     identity into a version-scoped allow-by-default rule. PyPI releases are
-    PEP 440 public versions in their canonical normalized spelling.
+    PEP 440 public versions in their canonical normalized spelling. A RubyGems
+    release is a base-version spelling of up to 128 ASCII characters (no `-`
+    or platform suffix); equivalent spellings match by Gem::Version equality.
     """
+    if ecosystem == "RubyGems":
+        return _gem_version_key(version) is not None
     if ecosystem == "PyPI":
         return (
             _pep440_key(version) is not None
@@ -677,8 +683,14 @@ def _is_policy_package_identity(
     """Validate identity shapes accepted by VERSION records.
 
     PyPI names must already be PEP 503-normalized, so one policy spelling
-    covers every equivalent lockfile spelling.
+    covers every equivalent lockfile spelling. Gem names are case-sensitive;
+    `bundler` is refused because Bundler never lists itself as a spec.
     """
+    if ecosystem == "RubyGems":
+        return (
+            re.fullmatch(r"[A-Za-z0-9._-]{1,255}", package) is not None
+            and package != "bundler"
+        )
     if ecosystem == "PyPI":
         return (
             len(package) <= 128
@@ -2028,6 +2040,105 @@ def _extract_cargo_lock_version_info(
     )
 
 
+# Bundler `Gemfile.lock` (released grammar through 4.1.1, lib/bundler/lockfile_parser.rb).
+_GEMFILE_LOCK_SOURCES = frozenset({"GEM", "GIT", "PATH", "PLUGIN SOURCE"})
+_GEMFILE_LOCK_SECTIONS = _GEMFILE_LOCK_SOURCES | {
+    "PLATFORMS", "DEPENDENCIES", "CHECKSUMS", "RUBY VERSION", "BUNDLED WITH",
+    "CONTENT ADDRESSES", "RUBY ABIS", "OVERRIDES",
+}
+_GEMFILE_LOCK_OPTION_RE = re.compile(r"  [A-Za-z_]+: .*")
+_GEMFILE_LOCK_SPEC_RE = re.compile(r"    ([^ ()!]+) \((.+)\)")
+_GEMFILE_LOCK_DEPENDENCY_RE = re.compile(r"      [^ ].*")
+_GEMFILE_LOCK_PLATFORM_RE = re.compile(r"[A-Za-z0-9_.-]+")
+_GEMFILE_LOCK_MERGE_MARKER_RE = re.compile(r"<<<<<<<|=======|>>>>>>>|\|\|\|\|\|\|\|")
+_GEM_VERSION_RE = re.compile(r"[0-9]+(?:\.[0-9A-Za-z]+)*")
+
+
+def _gem_version_key(version: str) -> tuple[object, ...] | None:
+    """Gem::Version equality key (`canonical_segments`); None if not a release.
+
+    `1.1.3.0` == `1.1.3`, `1.0.a` == `1.a`, `1.0.rc1.0` == `1.0.rc1`.
+    """
+    if len(version) > 128 or _GEM_VERSION_RE.fullmatch(version) is None:
+        return None
+    canonical = re.sub(r"(?<=[A-Za-z.])[.0]+\Z", "", version)
+    if re.search(r"[A-Za-z]", version):
+        canonical = re.sub(
+            r"(?:(?<=\.)|\A)[0.]+(?=[A-Za-z])", "", canonical, count=1
+        )
+    return tuple(
+        int(segment) if segment[0] in "0123456789" else segment
+        for segment in re.findall(r"[0-9]+|[A-Za-z]+", canonical)
+    )
+
+
+def _extract_gemfile_lock_version_info(
+    lockfile: Path, package: str, text: str | None = None
+) -> LockfilePackageVersions:
+    untrusted = LockfilePackageVersions(mixed_or_untrusted=True)
+    if text is None:
+        try:
+            # Bytes, not read_text(): universal newlines would hide a bare CR.
+            text = lockfile.read_bytes().decode("utf-8", errors="replace")
+        except OSError:
+            return untrusted
+    if (
+        _CARGO_INVALID_LINE_BREAK_RE.search(text)
+        or any(char in text for char in ("\ufffd", "\ufeff", "\x00"))
+        or _GEMFILE_LOCK_MERGE_MARKER_RE.search(text)
+    ):
+        # Invalid UTF-8, a BOM, a line break Bundler does not split on, or a
+        # merge conflict Bundler refuses: what it would install is unproven.
+        return untrusted
+    text = text.replace("\r\n", "\n")
+    versions: set[str] = set()
+    section: str | None = None
+    in_specs = False
+    seen_spec = False
+    for line in text.split("\n"):
+        if not line.strip(" \t"):
+            continue
+        if line[0] not in " \t":
+            if section in _GEMFILE_LOCK_SOURCES and not in_specs:
+                return untrusted  # a source block that never listed its specs
+            if line not in _GEMFILE_LOCK_SECTIONS:
+                return untrusted  # Bundler silently skips unknown sections
+            section, in_specs = line, False
+            continue
+        if section is None:
+            return untrusted  # rows before any section: not a Bundler lockfile
+        if section not in _GEMFILE_LOCK_SOURCES:
+            continue  # metadata rows never resolve a version
+        if not in_specs:
+            if line == "  specs:":
+                in_specs = True
+            elif not _GEMFILE_LOCK_OPTION_RE.fullmatch(line):
+                return untrusted
+            continue
+        if _GEMFILE_LOCK_DEPENDENCY_RE.fullmatch(line):
+            if not seen_spec:
+                return untrusted  # Bundler has no spec to attach it to
+            continue
+        match = _GEMFILE_LOCK_SPEC_RE.fullmatch(line)
+        if match is None:
+            return untrusted
+        seen_spec = True
+        if match.group(1) != package:
+            continue
+        version, dash, platform = match.group(2).partition("-")
+        if (
+            section != "GEM"
+            or _gem_version_key(version) is None
+            or (dash and not _GEMFILE_LOCK_PLATFORM_RE.fullmatch(platform))
+        ):
+            # GIT / PATH / plugin specs carry gemspec versions, not releases.
+            return untrusted
+        versions.add(version)
+    if section in _GEMFILE_LOCK_SOURCES and not in_specs:
+        return untrusted
+    return LockfilePackageVersions(versions=tuple(sorted(versions)))
+
+
 def _jsonc_to_json(text: str) -> str:
     """Strip JSONC comments and trailing commas outside strings (bun.lock).
 
@@ -3375,6 +3486,7 @@ _LOCKFILE_VERSION_EXTRACTORS: dict[
     "uv.lock": _extract_uv_lock_version_info,
     "poetry.lock": _extract_poetry_lock_version_info,
     "requirements.txt": _extract_requirements_version_info,
+    "Gemfile.lock": _extract_gemfile_lock_version_info,
 }
 assert set(_LOCKFILE_VERSION_EXTRACTORS) == set(_LOCKFILE_POLICY_ECOSYSTEMS)
 _IOC_VERSION_ECOSYSTEMS = frozenset(_LOCKFILE_POLICY_ECOSYSTEMS.values())
@@ -4322,20 +4434,17 @@ def classify_ioc_hits(
             # key, so there is no release to compare with the denylist.
             continue
 
-        if ecosystem == "PyPI":
-            # PEP 440 equality: `1.82.7.0` in a lockfile is the denied 1.82.7.
-            locked = {_pep440_key(version) for version in version_info.versions}
-            matched = [
-                (version, line_no)
-                for version, line_no in evidence
-                if _pep440_key(version) in locked
-            ]
-        else:
-            matched = [
-                (version, line_no)
-                for version, line_no in evidence
-                if version in version_info.versions
-            ]
+        # PEP 440 / Gem::Version equality where the ecosystem defines it:
+        # `1.82.7.0` is the denied PyPI 1.82.7, `1.1.3.0` the denied gem 1.1.3.
+        version_key = {"PyPI": _pep440_key, "RubyGems": _gem_version_key}.get(
+            ecosystem or "", str
+        )
+        locked = {version_key(version) for version in version_info.versions}
+        matched = [
+            (version, line_no)
+            for version, line_no in evidence
+            if version_key(version) in locked
+        ]
         if matched:
             for version, line_no in matched:
                 classified.append(replace(

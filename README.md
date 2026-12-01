@@ -18,7 +18,8 @@ virtual machine, container, or sandbox), not a replacement for one.
 - **`ioc_scan.py`** — a known-malicious-dependency tripwire that greps lockfiles
   (npm / PyPI / cargo / Go / …) against a maintained indicator list. It reports
   trusted exact malicious-version evidence for npm-family (including Bun), Cargo,
-  and Python (`uv.lock`, `poetry.lock`, pip requirements-file pins) lockfiles when available, while preserving package-wide hits for all-malicious
+  Python (`uv.lock`, `poetry.lock`, pip requirements-file pins), and RubyGems
+  (`Gemfile.lock`) lockfiles when available, while preserving package-wide hits for all-malicious
   identities. Read-only; no install or execution. Its optional OSV fallback uses
   the network by default and can be disabled with `--offline`.
 - **`coldclone.sh`** — orchestrates a hardened clone (symlinks off, LFS filters
@@ -28,8 +29,9 @@ virtual machine, container, or sandbox), not a replacement for one.
 Plain entries in `ioc-list.txt` are package-wide triggers for identities whose
 entire release family is malicious, such as typosquats. Adding
 `VERSION: <ecosystem> | <package> | <exact-version>` (ecosystem `npm`,
-`crates.io`, or `PyPI`; SemVer for the first two, a canonical PEP 440 public
-version with a PEP 503-normalized name for PyPI) makes that identity
+`crates.io`, `PyPI`, or `RubyGems`; SemVer for the first two, a canonical PEP 440
+public version with a PEP 503-normalized name for PyPI, a published gem version
+with no `-` or platform suffix and a case-sensitive gem name for RubyGems) makes that identity
 version-scoped: a trusted exact intersection alerts, while any other trusted
 exact version is outside the known malicious set. A package with VERSION records
 but no plain entry is **ecosystem-scoped**: it matches only that ecosystem's
@@ -119,6 +121,20 @@ include naming a directory is a non-gating `NOTE`. Clearing is per file: a bare
 `litellm` still halts even when an included constraints file pins a clean
 version. On a case-insensitive checkout (macOS), two committed paths that differ
 only in case collapse into one, which no scan of the checked-out tree can see.
+
+RubyGems exact extraction (`RubyGems`) reads `Gemfile.lock` in Bundler's released
+grammar (through 4.1). Only a spec row in a `GEM` source section is trusted. It is
+compared by Gem::Version equality (`1.1.3.0` is `1.1.3`), and the platform suffix
+is ignored (`1.1.3-x86_64-linux` is `1.1.3`). A target resolved from a `GIT`,
+`PATH`, or `PLUGIN SOURCE` section keeps the hit, as does an unknown section, a
+source-section row that is not a Bundler option, `specs:` marker, spec row or
+dependency row, a target spec whose version or platform is malformed, a
+merge-conflict marker, invalid UTF-8, a byte-order mark, or a bare CR. Rows in
+metadata sections are not parsed. A gem named only in dependency
+rows, `DEPENDENCIES`, or `CHECKSUMS` clears, because the file records no resolved
+version for it (a later non-frozen `bundle install` may still resolve one).
+`bundler` itself cannot be version-scoped, since Bundler never lists itself as a
+spec, and `gems.locked` is not scanned.
 
 `Pipfile.lock` has no exact extractor yet, so a version-scoped PyPI name there
 always halts. Both TOML lockfiles are parsed with `tomllib` (Python ≥ 3.11), and
