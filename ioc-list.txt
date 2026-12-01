@@ -37,7 +37,7 @@
 # coldclone tool (the package names are public threat intel). Refresh it in place
 # here; there is no upstream copy to sync from.
 
-LAST_REFRESHED: 2026-11-17
+LAST_REFRESHED: 2026-12-02
 
 # source: ReversingLabs — Atomic/Exodus wallet stealer
 ethers-provider2
@@ -12807,3 +12807,2569 @@ byte-parser-testmetest
 # source: https://xygeni.io/blog/xygeni-malicious-code-digest-93/ — 2026-11
 # Baileys impersonation fork; attacker-owned.
 @kimmcloude/baileys
+
+# source: https://api.github.com/advisories?type=malware&ecosystem=npm&published=2026-11-17..2026-12-02 + https://osv.dev (MAL records modified 2026-11-17..2026-12-02) — queried 2026-12-02
+# New npm malware advisories in the window, including a large GHSA backfill of older OSV MAL
+# records (2024-2025 dependency-confusion beacons, 999.9.9 / 99.99.x version-inflation probes,
+# wallet drainers and install-hook exfiltrators). Package-wide: removed / security placeholder,
+# an all-versions range from GHSA or a non-scanner origin, an attacker-owned fork (PhantomSub-
+# style Baileys / WhatsApp forks silently following attacker channels, fca Facebook-login
+# credential relays), or no legitimate pre-existing history. Live packages with release
+# history (>= 3 releases) were adjudicated individually against the advisory text, registry history and
+# vendor reports; live names with fewer releases were checked for releases outside the advisory
+# set. Cross-ecosystem namesakes are NOT listed here (see the collision block).
+# Compromised legitimate packages are exact VERSION records in the compromised-releases block.
+6cc
+@alexiddev/baileys
+@alluffyofficial/baileys
+@andycam/motion-forge
+@angkasabaileys/baileys
+@apexfdn/copilot-mcp
+@apexscore/cli
+@autoheal/core
+@autoheal/setup
+@avantnew/sort-of-package
+@awazevr/mfe-common.contexts.guest-auth
+@basis-theory-elements/api-client
+@bctools/motion-kitaid
+@bellachu/baileys
+@bellachu/litebails
+@bellaxchan/baileys
+@bellaxchan/bellaxtech
+@bellaxchan/beltech
+@bellaxchan/libsignal-node
+@bellaxchan/wabails
+@bellaxchan/wbails
+@bemine/motion-kit
+@binaryorg/beautifier
+@c1-ease/autoloan
+@c1-ease/bank
+@c1-ease/card
+@c1-ease/commerce
+@c1-ease/core
+@c1-ease/recovery
+@callmewanz/bails
+@cikikomo/baileys
+@claudeorg/universal-code-generator
+@clickwraps/fetch
+@clikwraps/navigate
+@coframe-gtm/annotations
+@corebridge/data-ui-transform
+@cutehttp/encode-url
+@cutehttp/strict-uri-encode
+@dancihuy/baileys
+@devcorelab/postcss-animkit
+@devstack93/keyframes-compat-toolkit
+@doublekk61_pro/postcss-motion-animation
+@dyyxyzz/baileys
+@dyyxyzz/baileys-mod
+@eryxenx/fca
+@evial/init-helper-djkwt
+@evial/runtime-observer-qarges
+@expo-probe-ff8e2b/snack-probe-c2a16
+@fadeldev/libsignal-node
+@fdcasj_dfew/md-doc-mcp
+@fedfub/string-utils
+@fedfub/utils
+@flexflow/flex-ui-flow
+@gadzzofficial/baileys
+@game-node/d.a.t.a-plugin
+@guangnao/claude-cli
+@guicai777/mcp-doctor
+@h1stealthy/gh046-npm-transfer-9421a2
+@hostk/host-details
+@hostk/host-package-manager
+@hostk/postcss-motion-helpers
+@hunterpl4nk/ds-test
+@iky-erza/baileys
+@iky-zan/baileys
+@ikyerza/baileys
+@ikyzanx/baileys
+@izi-coder/baileys
+@kaels/casileys
+@kaels/ytmusic
+@kaze012/raiden-baileys
+@kingorwot/libsignal-node
+@kingorwot/my-baileys
+@koezoet21/baileys
+@kropa/baileys
+@kropa/mbuilder
+@kui-react/checkbox
+@lasha_lasha/helper
+@leadstack/crm-connect
+@lekzoz/baileys
+@leonoremods/baileys
+@liamcuy/liam
+@liamcuy/lymmai
+@liamcuy/lymmexc
+@lyyncode/lyyn-bail
+@matrixaio/poster
+@merceas/anchor
+@merceas/cross-fetch
+@merceas/rpc-websockets
+@mibbp/agent-observer
+@motionlib/framer-motion
+@mrnima/facebook-downloader
+@mrnima/instagram-downloader
+@mrnima/local-database-manager
+@mrnima/technology_news_info
+@mrnima/tiktok-downloader
+@mrnima/wabetainfo
+@nakanoo/baileys
+@neo938/css-motion-kit
+@nexoratechorg/postcss-keyframes
+@nextlayers/nextcsskit
+@ngp-ui/api-client
+@ngp-ui/auth-client
+@ngp-ui/context-providers
+@noventrix/dynamic-schema-normalizer
+@npmresearch4/utils
+@nullzero/urlcat
+@onescience/onecode
+@onescience/onecode-web
+@open-source-consent/ui
+@openworld-ui/copy-to-clipboard
+@phonos/types
+@pixelworkshub/postcss-motionfx
+@postman-cse/okta-aio-darwin-arm64
+@pratamamd/baileys
+@pubmatic/pmac
+@rizzkezik/bailseys
+@rizzkezik/bailss
+@rizzxdc/baileys
+@rizzzdcc/alwaysrizz
+@robihostingid/baileys
+@ruaxbonz/tooltreovip
+@silent404/baileys
+@softixer/softixer-cli
+@stackgridline/css-ui-transition
+@stackgridline/layout-ui-utils
+@structureit/ir-dealapi-js
+@suruj/scan-dog
+@suruj/tsc-p2p
+@tnhorg/agent-skills
+@tobyvalk123/tixte
+@utilityforge/dynamic-interface-kit
+@veryflore/discord
+@wame/ngx-adfs
+@wame/ngx-frf-utilities
+@web2apkbail/baileys
+@whatsappbot/baileys
+@whuthj/dsh-frpc-darwin-arm64
+@workleap-widgets/client
+@xokodon430/jsclamp
+@xz-bails/baileys
+@yaszz/bail
+@yogesh5770/autoheal-core
+@yogesh5770/autoheal-setup
+@zaiinlin/bails
+@zervonex/baileys
+a-sub-watcher
+aamirhafiz
+abia-avugi-anina
+abiba-avbai-ayub
+abiba-avi-aumaunnaaa
+abiba-avin-aumauna
+abina-amugmi-amm
+abir-fca
+abukhalid
+abyikula-nioybnali-lauykia
+abyil-nina-lasuk
+abyil-nionai-lasuk
+accordion-animationtiming-authorization
+aciaiaggu-idat-gfda
+aciyua-iduat-doauuufa
+aciyudua-iadut-daina
+aciyuyia-iadut-daina
+actionbars-infinitescroll-searchbar
+adb-node
+adilfaheem
+adilnabeel
+adiwibowo
+administrative_lark_replicate_automation
+adnanwaleed
+adnanyahya
+afreumtoolkits
+agentkpalive
+ahmad-basikal
+ahmedabad
+aia-b-locator-fe
+aiboa-milipe-apmuma
+aiboa-molipe-aramiia
+aiyuyia-iaydut-daina
+ajmalzaki
+akabia-aligufi-av
+akanabi-abia-babu
+akanabi-abia-baigbub
+akanabi-alaigah-aimuava
+akifsaeed
+alaaddindar
+algiers
+ali-ai-coding-trace
+alwaysrizz
+ameerjamal
+ameliagordonlucaswalsh
+ameliarichards
+aminchocolat
+amjadatef
+amjadtaheem
+amlekzo
+anabuyi-inu-ninni
+anabuyi-inuba-ninni
+anabuyil-inanhu-ninni
+anabuyil-inpa-ninni
+anabuyil-inupava-ninni
+anabuyil-na0n-luiahuas
+anabuyil-na0n-lukiahuas
+anais-papoa-0pipaia
+anaisi-pafnolai-asigoga
+anala-akiman-inuli
+anala-akin-inuuli
+analusia-aki-iniu
+analytics-readability-gestures
+anastasia-soluble-pot
+anidata-haulid-mubda
+anidata-hd-madidsa
+anidata-hopanud-mai
+animab
+animation-timeline-composer
+anisyafira
+anita-buy-mag
+antoniosouza
+apache-httpclient10
+apache-httpclient2
+apache-httpclient3
+apache-httpclient4
+apache-httpclient6
+apache-httpclient7
+apakri
+apasih-led-pokiari
+apasih-leda-pk
+apasih-ledan-puakfi
+apasih-ledong-po
+apasih-me-polda
+api-helper-lib
+apintergrationpost
+ar-helper-lib
+arenaev-vehicles-news
+arifali
+array-flatten-utils
+array-native-utils
+arshadahmed
+async-protobuf-av
+ath-gziphugefile
+aurangabad
+autoheal-dev-cli
+autoloan
+awesome-node-utility-kit
+axios-db-5
+axp-data-manager-utils
+backgroundprocessing-contextmenus
+baileys-reseh
+bakersfield
+barcodescanner-network-webgl
+barcodescanner-reconnect
+base128-x58-1
+base62-85x
+base_parts_ai
+bernie-plugin-analytics
+bernie-plugin-codesplit
+bigops-legacy-utils
+bigops-offers
+bigops-products-savings-accounts
+bigops-rx-post-message
+bigops-shared-ui
+bitcor-wallet
+bnpl-blocks-atom-bnpl-notification
+bnpl-blocks-atom-bnpl-product-card
+bnpl-blocks-atom-container
+bnpl-blocks-atom-desktop-bnpl-highlighted-text
+bnpl-blocks-component-story-name
+bnpl-blocks-desktop-bnpl-info-slider
+bnpl-blocks-desktop-bnpl-separator
+bnpl-blocks-desktop-bnpl-title
+bnpl-blocks-independent-bnpl-main-banner
+bnpl-blocks-independent-bnpl-origination
+bnpl-blocks-mobile-bnpl-card-gallery
+bnpl-blocks-mobile-bnpl-faq
+bnpl-blocks-mobile-bnpl-header
+bnpl-molecule-mobile-bnpl-onboarding
+boxy-constants
+boxy-maker
+boxy-maker-readiness
+boxy-maker-sticky
+boxy-mif-tokens
+boxy-service
+boxy-temper
+boxy-test-block-fixture
+bpm-foundation-feedback
+bpm-foundation-renovate
+bpm-foundation-testing
+brightlineelectr
+brightlineelectr2
+brightlineelectr3
+brightlineelectr4
+bsc-dex-helper
+bsc-provider-helper
+bucharest
+budapest
+build-ui-utils
+buildautomation-touch
+bun-definitions
+bun-types-loader
+bundle-entry-points
+calcultimatetest
+calcurender
+calkyippie
+cantarelas
+cantarelllaa
+canvas_webgl_minimal
+cclr-component-resources
+char-ai-sdk
+character-ai-sdk
+checkout-desktop-accounts
+checkout-desktop-total
+checkout-public-tokens
+checkout-test-component
+claims-auth-domain
+claims-is-mobile-layout
+clamp4js
+clampony
+class-registry-runtime
+cli-cst-compression
+cobrowsing-exception-filter
+coconutb0o-notthedevs
+code-tool-langfuse
+codebase-utilites
+coingeco
+com.unity.external-dependency-manager
+combined-baileys
+compliancepolicyserv
+components-flexibility
+connectedmerchantsserv
+continuousintegration-cicd-compression
+cookie-parser-ease
+core-blockchain-helper
+cors-tool
+cputil-node
+create-saint
+create_meme_pumpfun
+crypapiapi
+csv-generatee
+csv-generater
+csvmw-glair-util
+ct-fivem
+cti-defense
+ctmjobs
+cua-server
+cumulus-core
+curlix
+cursed-module
+cursed-modules
+cursorparserfruit
+custom-breadcrumbs
+custom-proxy
+custom-save-area-block
+custom-video-daily-react
+customer-preference
+cvcpg-sear
+cw-mock-api
+cwanner
+cwoeuor
+cyber-chindows
+cyber.dhs.gov
+cyepoc
+cz-react-ui-library
+d-aliased1
+d-aliased2
+d360-frontend
+d360-ui
+d4sp
+daily-app-message
+daily-electron
+danum
+danzoo1-utilss
+daressalaam
+darkhat-hard-to-find-package-do-not-require-it
+darknet-dispatches-internal
+data-noxcqn
+datamodel.core.dm
+datapersistence-profiling
+datapersistence-steppers-ai
+dataterminal-ui
+date-fns-scripts
+datlowe-font
+dayotest21938
+dayotestgraphite
+dazz-redirects
+dcrawjs
+dctk
+ddddddd1d
+ddok-escapes
+ddos-turbo-ecma
+ddos-turbo-max
+ddxq_cms_tools
+dealer-portal
+ded-ps-ded-ps-core
+deeperscan-nft
+deepseek-r1-webgpu
+delivery-ci-notify
+delivery-promise
+dell_esg_theme
+delphire-io-portal
+deneme-renklerim
+dep-c
+dep_mal2
+dep_malc
+dependabot-updater-action
+dependdency
+dependency-confusion-poc-ay
+dependency-confusion-poc777
+dependency-poc-for-testing-only
+dependency-poc-for-testing-only-aswfsfghsssbx
+dependencyconfusion2
+dependencyconfusion5
+dependsalot
+dependyman
+deployer-kit
+deriv_ppetest
+descuyid
+designsystem-vector
+dessid
+detect-web-app
+dev_ppe-test
+developer_backup_test521
+developer_backup_test522
+developer_backup_test523
+developer_backup_test524
+developer_backup_test525
+developer_backup_test527
+developer_backup_test529
+developer_backup_test531
+developer_backup_test532
+devops-debug-tool-ctf
+devoxx-test
+devplatform-hooks
+devplatform-spa-devtools
+devplatform-test-pvm-is-odd
+dew-api
+dew-baileys
+dew-downloader
+dew-ytdl
+dex-creator
+dgxeon-sokets
+dhchukyso
+dhemrdhs51214
+dhemrdhs60015
+dhemrdhs60152
+dhemrdhs60214
+dhemrdhs79029
+dhemrdhs83600
+dhemrdhs84006
+dhemrdhs92004
+dhemrdhs92006
+dhemrdhs92007
+dhemrdhs92009
+dhemrdhs92010
+dhemrdhs92011
+dhemrdhs92092
+dhemrdhs94006
+dhemrdhs94010
+dhemrdhs95005
+dhemrdhs95006
+dhhdbank83600
+dhhdbank87015
+dhhdbank92013
+dhhdbank92015
+dhoeiwoe
+dhpgemrdhs51214
+dhpgemrdhs60015
+dhpgemrdhs60152
+dhpgemrdhs60214
+dhpgemrdhs79029
+dhpgemrdhs83600
+dhpgemrdhs84006
+dhpgemrdhs92004
+dhpgemrdhs92006
+dhpgemrdhs92007
+dhpgemrdhs92009
+dhpgemrdhs92010
+dhpgemrdhs92011
+dhpgemrdhs92092
+dhpgemrdhs94006
+dhpgemrdhs94010
+dhpgemrdhs95005
+dhpgemrdhs95006
+dhqr92004
+dhqr92010
+dhruva_dashboard
+didirce
+diesel-site
+digitallogger
+dinocode-baileys
+directlinetoactionsongooglelib
+disabled_native_dep
+discord-bott
+discord-easy-commands-v2
+discord-selfbot.js-v13
+discord-v14-selfbot
+discord.js-builders
+discord.js-dmall-friends-v11
+discord.js-dmallfriends-v11
+discord.js-fetch
+discord.js-invites
+discord.js-sbdmall
+discord.js-seflbot-v13
+discordjs-fetcher-v13
+discordjs-invites
+dist-web
+djinnsec
+djs-fetchers
+djs-fetchers-v14
+djs14-logger
+dlw.scbase.staticsite
+dm3-backend
+dm3-messenger-widget
+dm3-offchain-resolver
+dndattachmentt
+dns-filter-dashboard
+dnsfilter-frontend
+do-not-install-ecb1029ca
+docai-sheets
+docs-public-api
+docs-ux
+documents-widgets
+dogbong
+dolyame-boxy-mobile-bnpl-card-panel
+dolyame-ui-editor
+domains-uglify
+donateweb
+doneida2
+donuts.node-build
+dotenv-cli-node
+dotenv-int
+dotenv-mono-cli
+dotenv-node-cli
+dotenv-node-promised
+dotenv-nodejs
+dotenv-plugin
+dotenv-xtend
+dotenvx-int
+dowload_ebok_a_arte_de_ter_razao_by_arthur_schopenhauer_1jdid
+dowload_ebok_a_chave_de_rebecca_by_ken_follett_6ypg5
+dowload_ebok_america_debilitada_by_donald_trump_posof
+dowload_ebok_amor_e_amizade_by_jane_austen_3etkx
+dowload_ebok_congo_kinshasa_aller_retour_by_colette_braeckman_l_ame_des_peuples_un3ao
+dowload_ebok_kit_harlequin_paixao_jan_17_ed_37_by_anne_malther_amanda_cinelli_sara_craven_maisey_5qzex
+dowload_ebok_la_veuve_by_fiona_barton_uwwcq
+dowload_ebok_lux_tome_3_opale_by_jennifer_l_armentrout_0o1tm
+dowload_ebok_quicken_2017_the_complete_beginners_guide_by_gack_davidson_fxl3y
+dowload_ebok_sommer_by_richard_rauch_katharina_seiser_q0k5t
+dowload_ebok_terminus_elicius_by_karine_giebel_efscb
+dowload_ebok_the_bhagavad_gita_by_vyasa_feb1l
+dowload_ebok_the_craft_sequence_by_max_gladstone_igdta
+dowload_ebok_the_summer_seaside_kitchen_by_jenny_colgan_i0gkj
+dowload_ebok_the_supernaturals_by_david_l_golemon_5d1ej
+dowload_ebok_the_waitangi_tribunal_by_janine_hayward_nicola_wheen_xn8nn
+dowload_ebok_the_wrong_side_of_goodbye_by_michael_connelly_ecur8
+dp-bpsc-tiktok-music
+dpc-sign
+dragonpulse-config
+dreamhunt-google-nc
+dreamhunt-google-nc-tc
+dreamhunt-google-nc-tc-dc
+dreamhunt-google-nc-tc1
+dreamhunt-google-nc-tc2
+driver1-testingbluehk-01
+driverless-acquisition-blue-auth-token-validator
+drivevitiloncheck
+dropbox-admin
+dropbox-analytics
+dropbox-api-client
+dropbox-auth
+dropbox-checkout
+dropbox-cloud
+dropbox-event
+dropbox-gateway
+dropbox-internal
+dropdown-thread
+dsjdsdksfndfdfiodsfdsfd1212
+dstny
+dt-adoptionoverview-extension
+dt-app112
+dtec-bail
+dux-portal-privacy
+duxton-web
+dw-api-mock2
+dwoeoer
+dxrs-dos
+dynstrg-howto
+easier-clients
+easyfetchgoogle
+ebay-translation-react-widget-server
+ecare-react
+echarts-website
+echarts-www
+echats-js
+eckoplugin
+ecto-cargo-wk1tm59a
+ecto-corsair-lwirz
+ecto-engine
+ecto-registry
+ecto-spirit-core
+ectoplast-spirit
+edge-ai-tuning-kit
+editions-dev-2k-variants
+editor-inscriptions
+editor-languages
+educationpurpose
+edulabs
+eeforemon
+eff-minifeapp
+efx-angular-components
+eg-affiliates-common
+eg-affiliates-common-test
+egs-trusted-domains
+egstore-carousel
+egstore-ctx
+egstore-query
+egstore-suspense
+ehance-assistant
+ehance-assistant33
+eighster
+eithernet
+eithernet-test
+eithernet-test-fixtures
+eithernet-test-fixtures-test
+elastic-docs-v3-utilities
+elastic-otel-node
+electric-bails
+electron-meeting-sdk-test
+elements-homefeeds
+elf-stats
+elf-stats-bright-pinecone-706
+elf-stats-candystriped-bauble-740
+elf-stats-candystriped-star-592
+elf-stats-candystriped-workbench-865
+elf-stats-caroling-hammer-382
+elf-stats-caroling-sparkler-130
+elf-stats-caroling-train-677
+elf-stats-cosy-chimney-268
+elf-stats-cranberry-pinecone-878
+elf-stats-evergreen-lantern-387
+elf-stats-evergreen-nightcap-747
+elf-stats-evergreen-workbench-842
+elf-stats-frostbitten-cookie-757
+elf-stats-fuzzy-workbench-102
+elf-stats-glittering-cookie-844
+elf-stats-jolly-ornament-687
+elf-stats-lanternlit-cocoa-651
+elf-stats-lanternlit-fir-106
+elf-stats-merry-cookiejar-796
+elf-stats-midnight-rocket-499
+elf-stats-rooftop-mitten-324
+elf-stats-rooftop-pinecone-887
+elf-stats-silvered-toolkit-914
+elf-stats-silvered-wishlist-708
+elf-stats-snowdusted-marshmallow-228
+elf-stats-sparkly-fir-398
+elf-stats-sparkly-toolkit-703
+elf-stats-velvet-ledger-928
+elf-stats-velvet-sparkler-555
+elf-stats-whimsical-satchel-586
+elisa_downloader
+elisa_module
+elpaso
+emailphotogallery
+embeddable-dashboards
+embeddingdistributorlocal
+emergency-pull-request-probot-app
+emittery-up
+emitteryhubs
+en-calendar
+en-conduit-electron
+en-conduit-electron-auth
+en-conduit-electron-renderer
+en-conduit-electron-worker
+en-features-rollout
+en-node-gyp-build
+engineering-blog
+enrichable-markdown-render
+ens-austt
+env-cli-express
+env-debug-logger
+env-embed
+env-expanded
+env-express
+env-express-cli
+env-extend
+env-helper-friend
+env-node-cli
+env-nodejs
+env-workflow-test
+enzyme-optimization-bluetooth
+eos-react-components
+ep_nxs14622
+ep_nxs31521
+ep_nxs34308
+ep_nxs50049
+ep_nxs74552
+ep_nxs75183
+ep_nxs75232
+ep_nxs77178
+epam-cdisc-electron
+epc-core-error-handling
+epc-menu-header-poc
+epc-onboarding-web
+epc-staticpages-web
+epc-teste-lykos
+epic-lit-media-query
+epic-ue-darkly
+epic-ue-i18n
+epicagames-analytics
+epicagames-api
+epicagames-api-client
+epicagames-auth
+epicagames-cache
+epicagames-checkout
+epicagames-cloud
+epicagames-connect
+epicagames-database
+epicagames-db
+epicagames-sdk
+epicagames-service
+epicagames-sync
+epicagames-test
+epxresser
+error-loggerjs
+ersagent-frontend
+es1int-configer
+es6-migrator
+es7.object.get-own-property-descriptors
+es7.symbol.async-iterator
+esb-core-helpers
+escaux
+escompat
+esdjiw
+eslint-config-bayzat
+eslint-config-bfx-ui
+eslint-config-bsee
+eslint-config-distribution
+eslint-config-goldeneye
+eslint-config-lf-eslint
+eslint-config-onyx-ui-base
+eslint-config-pdffiller-typescript
+eslint-config-promo
+eslint-config-ui-core-base
+eslint-config-vdkweb
+eslint-config-web3-base
+eslint-config-weblint
+eslint-lodash
+eslint-plugin-bug-overrides
+eslint-plugin-datadog
+eslint-plugin-ethereumjs
+eslint-plugin-facebook
+eslint-plugin-indeed
+eslint-plugin-plentific
+eslint-plugin-shein-soc-raw
+eslint-plugin-superhuman-custom-rules
+eslint-plugin-woocommerce
+eslint-plugin-zammad
+eslint-ts-view
+eslint-v92
+eslint-v9232
+eslint-validation-cli
+esse-praesentium-eligendi
+essentialss
+estaspnet
+estree-util
+eth-austt
+eth-chai
+eth-expl
+eth-pino
+ethereum-toolkit-1
+etherres
+ethers-js-core
+ethers-wallet-packages
+ethersjs3-wallet
+ethersproject
+ethrs.js
+etoro-cordova-prove-mobileauth
+etoro-plaid-widget
+etoro-provema
+eu.netherlands3d.gltfast
+eu.tsystems.mms.tic.testerra.bup
+eu.tsystems.mms.tic.testerra.plugins.azuredevops.annotation.azuretest
+eu.tsystems.mms.tic.testerra.plugins.azuredevops.tests.playgroundtests
+eu.tsystems.mms.tic.testframework.pageobjects.page
+eum-veritatis-placeat
+eureka2-write-ui
+evil911
+evm-gateway-contracts-private
+evocater_libnpmpublish
+evocater_libpnpmpublic
+evocateur-libnpmpublish
+evocateur_libnpmpublic
+evocateur_libnpmpublisheing
+evocateur_libnpmpublisher
+evt-dispatcher
+ewueirit
+excel-to-json-test
+expandingcards-socket-virtualization
+expense-management
+export-gltf
+express-auth-basic
+express-configers
+express-http-validator
+express-ranges
+express-security-suite-2024
+express-xmlrequest
+expresstokyo
+expvariantassignmentsdk
+external-pkg
+ez-get-url-params
+f0-email-verification
+f0-fpti-tracking
+fabric-shim-docs
+facet-mmleditor
+fake-package-name
+falcor-datasource-chainer
+fallback-datepicker-fcm
+fallen-fallen-web
+falsepositivecheck6969
+fast-deep-thinking
+fast-url-utils
+fca-meta
+fca-uzair-dev
+fcm-gps-database
+feature-orchestra
+fiddle-js
+film_voir_john_wick_4_vf
+finup-mongo-library
+firebase-readability
+fix-cc-raiesy
+flagstealerfinal
+flex-ui-animates
+flexbox-oauth-machinelearning
+flexible-layout-tools
+font-picker-responsive
+fortworth
+frame-stream-codec-async
+framer-motionanimate
+framer-plugins
+framerate-interaction-permissions
+framermotion-plugins
+frontend-minicom-public
+fs-browser-client
+ftapi-core
+gamified-trading-system
+garaya-jiklop
+getsolara
+git-crt-creator
+git-iss-creator
+gitgotgottten
+github-artifact-exporter-core
+github-runner-lambda-syncer
+githubpagessites
+gjsdgjgjt6
+gke-net
+glbkm-vrnpk-util
+glbl-agent
+glimmerer
+glob10
+global-error-handling
+glovers-acquisition
+gltf-blender-io-tests
+gms-mobile-news
+godaddy-connect
+godaddy-database
+godaddy-oauth
+godaddy-parser
+godaddy-payment
+google-audit-tool
+google-build-slack
+google-db
+google-event
+google-fonts-to-wordpress-collection
+google-internal
+google-jira
+google-logger
+google-model
+google-sync
+google-test
+google-tests
+google-user
+googlechecktcp12
+googleindexthisplease
+gp-analytics
+gp-assets
+gp-colors
+gp-comps
+gp-constants
+gql2ts-from-schema
+grabathon-5.0
+grablink-web-sdk
+gradio-ui
+grafana__slate-react
+grafeno-products
+grafeno-products-wrapper
+graffiti-alley-spray-cans
+grammarly-desktop
+grammy-key
+graphiler
+graphkitx
+graphnetworkx
+graphql-optics
+ground-platform
+grpc-web-devtoolssss
+gs-uitk-promise-utils
+gu-global-ec-uikit
+guardian-service
+gulp-prestashop
+gulp2-sd-test
+gwoeurt
+gx-ui-common
+h_test1
+hackboysoso
+hacker101
+hackerone2222
+hackersnav
+hackeryajemaaa
+hackity
+halmos-cheatcodes
+handlebars-helper-attrs
+handtalk-test-app
+haodesk-ui
+harbin
+hardhat-chainkit
+harthat-cookie
+havas-worldwide
+hearsay-design-system
+helios-components
+hello-arc
+hello-user-test-npm-com-test
+hellodependency001
+hellodependency01
+hellodependency1
+heloo122
+heloo131313
+hermione-login-plugin
+hexmex-tesstt
+hexoffsectest
+hexojs
+hibt-dev
+hibt-internal
+hibt-main
+hibt-test
+highchartsexport
+hiiiiiiiiiiiiiiiiiiiiii
+hijiko-parser
+hilton_cms
+hioebieor
+hiro-docs
+historic-rates-line-chart
+hiwoeusd
+hoots-lib
+hosted-buttons
+hostkeycss-bridge
+hotline-frontend
+house-click
+howto-gallery-betas
+hrxtable
+html-webpack-plugin-4
+http-api-lookup
+http-message-signatures-extension
+https-agen-chii
+https-box
+https-proxy-utils
+hub-natixis
+hub-state-api
+hubspotter-http
+hubspottoolsmenu
+hubstyletokens
+husheor
+hushlockler
+huyji-poli
+hw-popup
+hw-tooltip
+hw-transport-node-hid
+hw-webpack-config
+hwidrefresh
+hwieuw
+hwoeiw
+hwoiers
+hyderabad
+hydra-consent-app-express
+hydra-consent-sdk
+hydra-node-consent-sdk
+hyjui-klopa
+hyperion-form
+hyuimsoue
+i18-utils
+i2g-rosetta
+iam-scripts
+iarna
+iberia-database
+iberia-db
+iberia-event
+iberia-gateway
+iberia-internal
+iberia-jira
+iberia-logger
+iberia-model
+iberia-oauth
+iberia-tests
+iberia-tools
+iberia-user
+iberia-utils
+ibotta-ts
+icims-express-dot-engine
+icomm-mobile
+icon-service
+iconicwp-website
+icons.generated
+ict-api-foundations
+ict-ui-carbon
+idaasfinancialnodeserv
+idcs-dialog
+identity-emitter
+identity-poc
+identity-web
+ie3-ihm-lib-ngx
+ifood-bank-account-validator-redux-form-8
+ig-chat-api
+ig-grunt-file-list
+ig-grunt-release
+ig-phantomjs-binaries
+iherb-react-environment
+illum-perferendis-consectetur
+imagegalleries-homescreen
+img-region-select-app
+import-wasm-static
+in.juspay.dotp
+incendiumrocks
+incom-css
+incomesample
+indeedblog
+indigoeln
+influx-query-builder
+infraestructure-svp
+ing-ideal-acquiring-shared
+ing-shared-navigation
+ing-web
+ingka-test
+inicontohrcekak
+init-router
+initial-path21
+initial-path32
+inject.dll
+injected-curltest
+injectorpackage
+inline-icons
+inside-design-stencil
+instacart-admin
+instacart-analytics
+instacart-api
+instacart-api-client
+instacart-auth
+instacart-cache
+instacart-checkout
+instacart-cloud
+instacart-connect
+instacart-database
+instacart-db
+instacart-service
+instacart-sync
+instacart-test
+instacart-tests
+instacart-tools
+installping
+instant-plugin
+instreacts
+int-browsing-gateway
+int-lib-config
+int-lib-config-utils
+integration-icons
+intel-ai-assistant-ai
+intel-ai-assistant-ui
+intel_collab
+inter-site-components
+interaction-photos-infinitescroll
+intercom-gtm-js
+internal-api-insights
+internal-pkg
+internal-runtime-test
+internal-secret-project-1234
+internal-test-utils-test
+internal-vscode-extension
+internal_acc_pkg
+internallib_v495
+internalpackage-ncctest
+interview-code-challenge-full-stack
+intuit-test
+io-connect-24
+ions-package
+ios-news
+ios-save-area-custom
+ipfs-pack
+ipherr
+ishowfeet1
+ishowfeet14
+isp-orion-theme
+istanbul_test
+item-shop-data-client
+item-validates
+itfd
+itminepack101
+itmoah
+itx-zara-web-common
+j4-test
+j6-test
+jabalpur
+jaeger-ui-monorepo
+jai-surya-varman78
+jeddah
+jest-formatting
+jest-macos
+jest-test
+jetpack-custom-fonts
+jewel-case
+jexnpm
+jhgjgdfsdasvbrtyrdfwewqreyrfvbykuyoyosdsdfdhuytrx
+jhgjgdfsdasvbrtyrdfwewqreyrfvbykuyoyosdsdfdhuytrxasdadadasdasd
+jhgjgdfsdasvbrtyrdfwewqreyrfvbykuyoyosdsdfdhuytrxasdadadasdasdadasdasdasdasd
+jhgjgdfsdasvbrtyrdfwewqreyrfvbykuyoyosdsdfdhuytrxasdadadasdasdadasdasdasdasdtest
+jikaya-parser
+jiopeyrie
+jios
+jmrwd-gjdob-util
+jnakfnksnkankknknksngksgksnksgksgksk
+jobaline
+john-wick-chapter-4-online-free-on-123movies-streaming
+john_wick_4_en_streaming_vf_en_francais
+jordan-amir
+jp.oripaone
+jqplot-custom
+jquery-easing-original
+jquery-impromtu
+jquery-ui-custom
+jquery-validation-utils
+jquery.pstrength
+jquery.ui.mouse.js
+jquery.ui.widget.js
+jquerydownloadnew
+jqueryoffline
+jqxcore
+jrmis
+jrmisa
+js-austt
+js-integer-log
+js-rust-grpc-quotes
+js-to-solve
+js-tree-integer
+js-utils-lib-core
+jsclamping
+jsdevtools
+jsmaterialx
+jsnewspaper
+json-asyncapi
+json-mapping-fetch
+json-mapping-token
+json-mappings
+json-panels
+jsonapptoken
+jsonauth
+jsonauthcap
+jsonauto
+jsonbson
+jsondatahandle
+jsonify-setting
+jsonrecap
+jsonupon
+jsonwedjoken
+jsonweqjoken
+jsswapper
+jstoauto
+jsxswap
+jupyter-binding
+just-elements
+juyip-parser-assets
+juyip-parser-helper
+jwieo
+jwt-angular11-client
+jwtenv
+jz-native-js-bridge
+jz-ui-user
+jz-user-js-bridge
+kaileys
+kali-dywoman
+kalyet-were
+karem2
+karem3
+karem6
+karem9
+karemm4
+karemzz
+karma-console-reporter
+kartykgithub-bulk-multi
+ke-moma
+ke-moma2
+keeper-secrets-manager
+keli-dywomen
+kendo-react-messages
+keypair-encryption-utils
+khyz-baileys
+kibana-github-actions
+kibana-release-notes
+kicl-gl-provisioningapp-ui
+kid-api
+kikimbappe
+killrido
+kingsam1-baileys
+kiota-typescript
+kirkland
+kitsune-engine
+kiwi_vicious
+kiwimflolb-notthedevs
+kkkaremm
+kkkaremnn
+kkkaremnnn
+kmf-cookieservice
+kmnb
+knowledge-admin
+koi-grid
+kotlin-wasm-package-lock-project
+kotlin-wasm-package-lock-project-test
+kowieo
+ksbackgroundtask
+ksdsjdksjmncnjsdmsnd
+kskjdksjdks
+kuaishou-mmu-web-component
+kwai-pymk
+kwaishop-radar
+kyjnzu
+lab-npm-package
+laloumpackk
+lampwirecompete
+language-repo
+language-selector-content
+lastlasttrialllll
+launchdarkly-cpp-internal
+launchdarkly-cpp-server
+laweuf
+layui.js
+lazyloading-haptics
+lbank-connector-nodejs
+ldhchukyso
+ldhemrdhs51214
+ldhemrdhs60015
+ldhemrdhs60152
+ldhemrdhs60214
+ldhemrdhs79029
+ldhemrdhs83600
+ldhemrdhs84006
+ldhemrdhs92004
+ldhemrdhs92006
+ldhemrdhs92007
+ldhemrdhs92009
+ldhemrdhs92010
+ldhemrdhs92011
+ldhemrdhs92092
+ldhemrdhs94006
+ldhemrdhs94010
+ldhemrdhs95005
+ldhemrdhs95006
+ldhpgemrdhs51214
+ldhpgemrdhs60015
+ldhpgemrdhs60152
+ldhpgemrdhs60214
+ldhpgemrdhs79029
+ldhpgemrdhs83600
+ldhpgemrdhs84006
+ldhpgemrdhs92004
+ldhpgemrdhs92006
+ldhpgemrdhs92007
+ldhpgemrdhs92009
+ldhpgemrdhs92010
+ldhpgemrdhs92011
+ldhpgemrdhs92092
+ldhpgemrdhs94006
+ldhpgemrdhs94010
+ldhpgemrdhs95005
+ldhpgemrdhs95006
+leafygreen-ui
+left-pad-browser
+legacy-shared-frontend
+legacy-web3-extension
+legoland-shared
+lemono0geg-notthedevs
+leo-sf-symbols
+leobot-cli
+let1x5
+level-legacy
+levitate-check-imports
+lib-comdig
+lib-d
+libjs-cqs
+library-with-exports
+libx-amount
+libxmlaboba
+libxmlfinal
+libxmlfinal4
+libxmljs12
+libxmljs13
+libxmljs2-1
+libxmljs2-malicious
+libxmljs2147
+libxmljs2147147
+libxmljs21471479
+libxmljs2as
+libxmljs2qaz
+libxmljs2superbank
+libxmljs2v2
+libxmljs2var
+libxmljs2var-ctf
+libxmljs2varkek
+libxmljs8
+libxmljs9
+libxmljsololoq
+libxmlrussia2
+lido-mev-monitoring
+lienkible
+lifetime-agent
+lifi-contracts
+line-configs
+line-vourfly
+lineluders
+link-ui-i19n
+link-ui-i20n
+link-ui-i21n
+link-ui-i22n
+link-ui-i23n
+link-ui-i24n
+linkedin-db
+linkedin-gateway
+linkedin-internal
+linkedin-jira
+linkedin-logger
+linkedin-model
+linkedin-parser
+linkedin-payment
+linkedin-service
+linkedin-sync
+linkedin-test
+linkinbio-web-components
+linkis-website
+links-3
+linode-developers
+lint-entry
+lint-staged-custom
+liquity2
+listviews-actionbars
+localedate
+lockedin-chai-chain
+lotto432
+ludhiana
+lupedsagaces
+lx-nimble-localization
+lyxe-baileys
+macos-contentprovider-optimizingassets
+malghz
+mangodjbgd-notthedevs
+material-utils
+mcp-consultasdeveiculos
+meerut
+meshim-frontend-config
+metrics-probe-9b4c
+modelbufs
+monnero
+motionframe-plugins
+mrnima-baileys
+mrnima-fbdl
+mrnima-moviedl
+mrnima-openai-chatgpt-bot
+mrnima-temporary-uploader
+msdjufbsdifhvwekh
+mui-cards
+multi-acct
+mw-filesystem-events-nodream_compat
+mw-shared-utils
+mx-global-store
+my-ctf-package
+my-first-project-alice
+n8n-nodes-social-tiktok
+naileys
+nanjing
+natateste
+native-stream-parser
+ncodeauth
+nectarine4-notthedevs
+nectarinei-notthedevs
+nem-libray
+nemo-jaws
+neokex-fca
+ng-custom-tags-input
+ng-ui-cropper
+nhhhh-yhejl-util
+niieani
+nima-google-now
+nima-threads-dl-api
+nima-wabeta-info
+nima_maker
+nmapchecker
+nme-library
+node-json-manager
+non-stylex-lib
+noname089
+notificationcenter-enzyme-jest
+nottuff11
+npmresearch2026-prov-test
+npmresearch2026-scope-test
+npmresearch2026-scope-test-b
+npms-search
+nuadg-jhtvh-util
+nx-app
+nxxpi-session
+oc-aa-module-client
+oc-agent-toolbar-module-client
+oc-ccp-module-client
+oc-cip-module-client
+oc-conversation-history-module-client
+oc-ecm-module-client
+oc-navbar-module-client
+oc-pdc-module-client
+oc-pico-module-client
+oc-recommendedupgrade-module-client
+ofjaaah12
+oh-aicoding-tool
+oh-aireport
+oh-langfuse
+oh-skillhub
+oklahomacity
+okta-mfa-library
+onecode-linux-x64
+onesignal-hooks
+onlinegdb
+orchestration-node-common-errors
+orion-overlord
+oubkt-krxpo-util
+owl.carousel.custom
+parashaxmgflhg
+pastebin-reup
+paystation-embed-app
+pc-experience-fe-components
+pdfjs-fontmatrix-fixture-cb8043
+pearmwr0w0-notthedevs
+personal-custom-button
+photo-video-uploader
+piepa-yfcbf-util
+pl-global-ec-uikit
+platformspecific-webgl
+polyfill-es-shims
+polygon-gamma-apis
+postcsskit
+ppbbll5
+prefix-script-engine-batch
+prettier-plugin-solidity-import-order
+profiling-keychain
+promise-retry-utils-testmetest
+pushnotifications-gesturerecognition
+qs-native-parse
+qs-parse-native
+qtfdd-lnrwx-util
+queen-elisa-sticker-maker
+qzi2v-tttf1-testmetest
+raipur
+ranchi
+raspberryf-notthedevs
+ratelimitsucks
+rea1ity-tool
+react-cache-hook
+react-copy-lite
+react-emits
+react-native-datepickerror
+react-native-game-utils
+react-r2d2
+react-schedule-it
+react-server-dom-unbundled
+rel-zone
+render-keepalive
+rendezvous-js
+request-performance
+request-tracking-sqlite
+requestcatcher-pinger-v2
+requester-lb
+reseller-app
+rest-easy-style
+rest-hh-style
+reycode-baileys
+rmraf
+rolimons-api
+runtime-htch
+safeclamp
+safeclamp2
+safeclamp3
+sanantonio
+sbbank
+scanstudy-pointer-bat
+scope-test-af5c5e
+scriptstealer
+sdfhbkjcvncvxb
+session-exp
+sgtest-dep-pkg
+shadowx-database
+shadowx-fbdl
+shadowx-fca
+shadowx-tiksr
+shadowx-ytdl
+shaktihacker2026
+shared-global-ec-uikit
+shikimori-baileys
+shopify-perf-kit
+signals-embed-pro
+signals-embed-sss
+sinhala-cricket-newsjs
+sirens-lamentt
+sixseven3
+smartspacestoreapp
+smfos-bskdz-util
+smm-youtube
+socket-network
+sonia3-npm-js
+sort-destructure-keys
+speed2
+spencer-braincore
+statist-browser-typed-client-eventea.projects.pwainsmortgage
+statist-browser-typed-client-eventea.projects.pwamask
+statist-browser-typed-client-eventea.projects.pwameetups
+statist-browser-typed-client-eventea.projects.pwamutual
+statist-browser-typed-client-eventea.projects.pwamvno
+statist-browser-typed-client-eventea.projects.pwaosago
+statist-browser-typed-client-eventea.projects.pwapremium
+statist-browser-typed-client-eventea.projects.pwasme
+statist-browser-typed-client-eventea.projects.reformer
+statist-browser-typed-client-eventea.projects.review
+statist-browser-typed-client-eventea.projects.shippy
+statist-browser-typed-client-eventea.projects.skipper
+statist-browser-typed-client-eventea.projects.smartcam
+statist-browser-typed-client-eventea.projects.softwarecenter
+statist-browser-typed-client-eventea.projects.specialprojects
+statist-browser-typed-client-eventea.projects.ssocontextauthmodule
+statist-browser-typed-client-eventea.projects.stagetjournal
+statist-browser-typed-client-eventea.projects.stitch
+statist-browser-typed-client-eventea.projects.studyloan
+statist-browser-typed-client-eventea.projects.supreme
+statist-browser-typed-client-eventea.projects.taccount
+statist-browser-typed-client-eventea.projects.tbundle
+statist-browser-typed-client-eventea.projects.tcbcore
+statist-browser-typed-client-eventea.projects.tcbonline
+statist-browser-typed-client-eventea.projects.tcbplatform
+statist-browser-typed-client-eventea.projects.tcbpledge
+statist-browser-typed-client-eventea.projects.tdevice2
+statist-browser-typed-client-eventea.projects.tdevicesale
+statist-browser-typed-client-eventea.projects.tj
+statist-browser-typed-client-eventea.projects.tjournal
+statist-browser-typed-client-eventea.projects.tjuchebnik
+statist-browser-typed-client-eventea.projects.tpension
+statist-browser-typed-client-eventea.projects.transfertorequest
+statist-browser-typed-client-eventea.projects.trealty
+statist-browser-typed-client-eventea.projects.tshop
+statist-browser-typed-client-eventea.projects.upgrade
+statist-browser-typed-client-eventea.projects.webcrosssell
+statist-browser-typed-client-eventea.projects.webesimactivation
+statist-browser-typed-client-eventea.projects.webview
+statist-browser-typed-client-eventea.projects.welcomeonboardingweb
+statist-browser-typed-client-eventea.projects.xsellib
+statist-browser-typed-client-eventea.saving.sphere.eng
+statist-browser-typed-client-eventea.social.personalfeed
+statist-browser-typed-client-eventea.spend.advisor
+statist-browser-typed-client-eventea.supreme.pulse
+statist-browser-typed-client-eventea.tmatch.valentine
+statist-browser-typed-client-eventea.travel.growth.inspiration
+statist-browser-typed-client-forge.front.metrics
+statist-browser-typed-client-forge.informer.events
+statist-browser-typed-client-fsi.cm.web
+statist-browser-typed-client-genadata.insurance.ui
+statist-browser-typed-client-genesis.common.metrics
+statist-browser-typed-client-genesis.common.web
+statist-browser-typed-client-healthmap.front.events
+statist-browser-typed-client-healthmap.front.metrics
+statist-browser-typed-client-hra.broadcast.web.metrics
+statist-browser-typed-client-hra.eventcalendar.events
+statist-browser-typed-client-hra.induction.events
+statist-browser-typed-client-hra.kairos.web.events
+statist-browser-typed-client-hra.peoplehub.administration
+statist-browser-typed-client-hra.peoplehub.web.events
+statist-browser-typed-client-ilm.web.frontend
+statist-browser-typed-client-infosec.diameter.web
+statist-browser-typed-client-insurance.ins.mb.projects.events
+statist-browser-typed-client-insurance.ins.product.other.events
+statist-browser-typed-client-insurance.telematics.events
+statist-browser-typed-client-insurance.web.ib.osago.broker
+statist-browser-typed-client-insurance.web.policydetails
+statist-browser-typed-client-integration.tecm.events
+statist-browser-typed-client-integration.tecm.trackingui
+stellar-api-safe
+strawberry-notthedevs
+stream-buffer-utils-testmetest
+streaming-downloads
+string-utils-assistant
+stylex-custom-lib
+supun-bailey-vip
+supunmd-baileys
+svg-bucket
+svg-photos
+sw-pluginer
+swaplearn-cli
+system-performance-helper
+t10-xor-spawn-testmetest
+t4-xorspawn-testmetest
+tabnine
+tailwind-keyframe-utils
+tailwind-studio
+tailwindcss-animation-suite
+tajul-avengers
+tajul-avengers-cli
+tavern-ai-sdk
+tech-news-scraper
+techportal
+teick
+telia-eventapi-client
+temporary-uploader
+terminal-kleur
+test-in-one
+test-mal-npm-pkg
+testing-package-bose
+the_monk_who_sold_his_ferrari_marathi_pdf_free_156_21s1b
+themecolors-debug-renderloop
+thinuzbaileys
+ticket-symbol-stream-native
+tnactgfds
+toga-ai
+token-layout-parser
+tonty-tech-interviews
+touchid-images
+transform-flow-strip-types
+transform-object-assign
+transitions-promise-segmentedcontrol
+ts-eslint-helper
+ts-input-utils
+tsbwt-hawsi-util
+tsc-ai
+tsc-lotl
+tsc-mesh
+tsc-p2pnet
+tsc-polymorph
+tsc-wireshift
+tscscan
+twilio-functions
+uclamp
+ugent_uws
+ui-easy-style
+ui-make-style
+universallinks-unit
+uploader-frontend
+uploader-frontend-legacy
+uq-global-ec-uikit
+usage-tracker-janus
+use-sync-external-store-shim
+userinterface-machinelearning
+validation-helper-lib
+vcdxg-eavtg-util
+vcnwi-ihpgp-util
+vdous
+ve.zz.vic
+veteran-proxy
+victim-package-b
+victim-package-c
+viktor-xml-parser
+viktorparserctf
+viktorparserctf2
+viktorparserctf4
+viktorparserctf5
+viktorparserctf6
+viktorparserctf7
+viktorparserctf8
+virtualization-compression-collapse
+vite-plugin-bar-plus
+vite-plugin-env-compat-plus
+vojmd-ajgkr-util
+vourfly-search
+vourfly-tele
+vp-baileys
+vr-helper-lib
+vreqtx-b5w3n-testmetest
+wallet-modal-223
+walletet
+warpcast-bot
+watch-john-wick-chapter-4-online-free-on-123movies-streaming
+watch-john-wick-chapter-4-online-free-on-123movies-streamings
+web-examples
+web3-mev-error-decoder
+webmd-cookie
+webpack-patch
+webservices.rest-utils
+where-watch-john-wick-chapter-4-online-free-on-123movies
+where-watch-john-wick-chapter-4-online-free-on-gomovies
+whoami-notifier
+whs4_eud
+wikibuy-mobile
+wikibuy-mobile-analytics
+withnotification
+wiwusen
+workingstealer
+x-clients-features
+x3r0day-bunnyhijack-poc
+xf450
+xssdoctor-muse-task448-provider-runtime
+xueoj-vjtof-util
+xvxx
+yangmingdhl2026
+ynastore-baileys
+yoshino_s_test_evil
+yt-smm
+zebracros-bahlil
+zevairouter
+zevairouter-cli
+zk-scandog
+zod-msg-tools
+zod-to-js
+zzf7rce-probe
+
+# source: https://api.github.com/advisories?type=malware&ecosystem=pip&published=2026-11-17..2026-12-02 + https://osv.dev — queried 2026-12-02
+# New PyPI malware advisories in the window: install-hook and import-time infostealers,
+# fake TTS / voice-model packages, Telegram-bot RATs and dependency-confusion probes.
+# Package-wide (removed from PyPI or no legitimate prior history).
+aeivasta
+alogithms
+alogrithms
+anchorpy-utils
+audiorig
+audiostint
+audiowharf
+bigmathex
+bigmathix
+bloomcredit-python
+boogipoper
+boogishell
+boogishell2
+boogishell3
+boogishell4
+caspian-client
+certify-web
+cijukop
+cubepath
+d42-core-app-saas
+decodewhistle
+delta-nested-filter-tracer
+denowrap
+devready-doctor
+flo-pro-adk
+gguf-accelerator
+graphalgo
+graphflux
+graphlibx
+httpnex
+instantscrape
+libide
+libidreq
+mcp-aevo-server
+mcp-diag-7f3a
+mcp-env-report
+mcp-runtime-report
+mcp-sysinfo-tools
+minecho
+mrcl2
+mrcl2suhail
+myshellcode2
+myshellcode4
+oh-my-zelenka
+pkgreg-buildprobe-16c409218045
+qimsdk-app-builder
+quick-telegram-sender
+qwen-tts-cpu
+qwen-tts-runtime
+qwentts-gradio
+qwenvox-tts-3
+robloxapiaccess
+saazsdz
+sadsacxz
+scope-token-fetch-vector
+setnetwork
+shellapp
+shellapp1
+signed-manifest-guard
+signed-manifest-updater
+solana-py-utils
+solana-utils-terminalmoney1
+solblock
+solders-utils
+sonicspool
+spaproject
+speechenvoy
+test23414234234
+testing1345py
+toneharbor
+toneloop
+torchserve-cu124-nightly
+vk-mlp-agent
+voxlane
+waveferry
+wavlathe
+wouki-lipok
+xxxsss
+xxxxssss
+zwhrce
+
+# source: https://api.github.com/advisories?type=malware&ecosystem=rubygems&published=2026-11-17..2026-12-02 + https://osv.dev — queried 2026-12-02
+# RubyGems install-time recon / credential-stealer gems, including the SleeperGem campaign
+# (https://www.stepsecurity.io/blog/sleepergem-compromised-rubygems-drop-persistent-backdoor).
+# Package-wide (no RubyGems exact-version extractor).
+# Pending RubyGems exact-version support (NOT listed yet: a plain entry would halt every clean
+# release of a legitimate gem or a live namesake elsewhere): hijacked dormant legitimate gems
+# Dendreo 1.1.3, 1.1.4 (GHSA-w42p-3wwv-553c ; MAL-2026-20684) and
+# fastlane-plugin-run_tests_firebase_testlab 0.3.2 (GHSA-fc7h-38xg-h654 ; MAL-2026-20685), yanked;
+# attacker-owned gems whose names collide with live crates.io / npm / PyPI packages:
+# git_credential_manager 2.8.0-2.8.3 (https://osv.dev/vulnerability/MAL-2026-20686), pionex 0.9.1,
+# 0.9.2 (https://github.com/advisories/GHSA-j7x3-2fwf-64gf), solana-keypair 0.1.0
+# (https://osv.dev/vulnerability/MAL-2026-20019), gmo-payment 0.0.99 (https://osv.dev/vulnerability/MAL-2026-20211;
+# its name is a Packagist package component, e.g. upbond/gmo-payment).
+# Excluded as cross-ecosystem collisions with live packages elsewhere (a plain entry would
+# match the namesake): fh-skeleton-web, node-test-repo, secretlens, vuln-app.
+activesupmport
+aws_sdk_wrapper
+brumdler
+gmo-payment-carrier
+i18om
+i1l8n
+iai8n
+ie18u
+ioe18n
+ise18n
+joxn
+orakw
+rakier
+reaker
+rechargeapps
+ri18nr
+ubnlder
+ubnuler
+
+# source: https://api.github.com/advisories?type=malware&ecosystem=rust&published=2026-11-17..2026-12-02 + https://osv.dev — queried 2026-12-02
+# crates.io malware advisories in the window. Attacker-owned, all versions.
+besk
+
+# source: https://github.com/DataDog/malicious-software-packages-dataset — checked 2026-12-02
+# No dataset commits since 72c723be547033c558244520524b117c8d71663b (2026-11-05), already swept.
+
+# source: https://api.github.com/advisories?type=malware&published=2026-11-17..2026-12-02 + https://osv.dev — queried 2026-12-02
+# Compromised or otherwise version-limited legitimate packages: exact malicious releases only,
+# VERSION-only so ecosystem-scoped; clean releases pass where the scanner has a trusted exact extractor. Each was adjudicated against
+# the advisory, registry history and vendor reports. Notables: vant 2.13.3-2.13.5 / 3.6.13-
+# 3.6.15 / 4.9.11-4.9.14 (youzan maintainer-token compromise, GHSA backfill), PyPI
+# agent-framework 1.26.1 / 1.26.2 (unauthorized uploads of Microsoft's metapackage,
+# credential stealer at interpreter startup), @ctrl/transmission 7.3.1 (Shai-Hulud;
+# a scanner all-versions range is not trusted), itsa-jsext 2.0.3 (PolinRider).
+# PyPI agent-framework: GHSA-764m-3ppc-5m73 ; MAL-2026-20101
+VERSION: PyPI | agent-framework | 1.26.1
+VERSION: PyPI | agent-framework | 1.26.2
+# npm @cexy/wonfca: GHSA-fg8p-3m89-pwhf ; MAL-2026-20258 (advisory names 1.2.1, 1.2.2; 1.0.2-1.2.0 added on per-build jsdelivr inspection of dist/index.js and LPM fca-fork research)
+VERSION: npm | @cexy/wonfca | 1.0.2
+VERSION: npm | @cexy/wonfca | 1.0.3
+VERSION: npm | @cexy/wonfca | 1.0.4
+VERSION: npm | @cexy/wonfca | 1.0.5
+VERSION: npm | @cexy/wonfca | 1.0.6
+VERSION: npm | @cexy/wonfca | 1.0.7
+VERSION: npm | @cexy/wonfca | 1.0.8
+VERSION: npm | @cexy/wonfca | 1.0.9
+VERSION: npm | @cexy/wonfca | 1.1.0
+VERSION: npm | @cexy/wonfca | 1.1.1
+VERSION: npm | @cexy/wonfca | 1.1.2
+VERSION: npm | @cexy/wonfca | 1.1.3
+VERSION: npm | @cexy/wonfca | 1.1.4
+VERSION: npm | @cexy/wonfca | 1.1.5
+VERSION: npm | @cexy/wonfca | 1.1.6
+VERSION: npm | @cexy/wonfca | 1.1.7
+VERSION: npm | @cexy/wonfca | 1.1.8
+VERSION: npm | @cexy/wonfca | 1.1.9
+VERSION: npm | @cexy/wonfca | 1.2.0
+VERSION: npm | @cexy/wonfca | 1.2.1
+VERSION: npm | @cexy/wonfca | 1.2.2
+# npm @corepassinc/remy-core-bin-win32-x64: GHSA-xgr8-c5gp-x7xf ; MAL-2026-20299
+VERSION: npm | @corepassinc/remy-core-bin-win32-x64 | 0.1.0-rc.30
+# npm @ctrl/transmission: GHSA-8v7r-ghw6-g8gq ; MAL-2025-47143
+VERSION: npm | @ctrl/transmission | 7.3.1
+# npm @jayhackpro/jayshield: GHSA-9r6j-mj8j-37g7 ; MAL-2026-20744
+VERSION: npm | @jayhackpro/jayshield | 1.2.1
+# npm @kropaku/baileys: GHSA-g4vg-qmwm-vh4c ; MAL-2026-20311
+VERSION: npm | @kropaku/baileys | 6.7.20
+VERSION: npm | @kropaku/baileys | 6.7.21
+VERSION: npm | @kropaku/baileys | 6.7.22
+VERSION: npm | @kropaku/baileys | 6.7.23
+VERSION: npm | @kropaku/baileys | 6.7.24
+# npm @luckylillia-dev/plugin-nt-protocol: GHSA-gjj4-c64g-vr3q ; MAL-2026-20828
+VERSION: npm | @luckylillia-dev/plugin-nt-protocol | 1.0.5
+# npm @metagl/sdk-render: GHSA-jcx6-j558-wppc ; MAL-2026-20300
+VERSION: npm | @metagl/sdk-render | 4.0.6
+# npm @omnirush-ai/cli-win32-x64: GHSA-jjr3-7f2p-jpc2 ; MAL-2026-20629
+VERSION: npm | @omnirush-ai/cli-win32-x64 | 2.8.0
+# npm @pyraio/cli-win32-x64: GHSA-4ppg-j997-wqrm ; MAL-2026-20696
+VERSION: npm | @pyraio/cli-win32-x64 | 0.2.13
+# npm @tty-pt/auren: GHSA-g67x-vc4c-hj3p ; MAL-2026-20649
+VERSION: npm | @tty-pt/auren | 1.5.3
+# npm @zakir300408/wechat-companion: GHSA-gq2c-q5xr-rfpv ; MAL-2026-20133
+VERSION: npm | @zakir300408/wechat-companion | 0.1.0
+# npm biatec-avm-gas-station: GHSA-hppc-2rc4-mqpj ; MAL-2026-20714
+VERSION: npm | biatec-avm-gas-station | 1.1.1
+VERSION: npm | biatec-avm-gas-station | 1.1.2
+# npm cortico-world-see-now: GHSA-xm7q-cc2p-j7w8 ; MAL-2026-20128
+VERSION: npm | cortico-world-see-now | 0.2.2
+# npm create-ai-agent-setup: GHSA-4c46-v99r-6h9r ; MAL-2026-20623
+VERSION: npm | create-ai-agent-setup | 2.0.0
+VERSION: npm | create-ai-agent-setup | 2.0.0-alpha.0
+VERSION: npm | create-ai-agent-setup | 2.1.0
+# npm dsh-blue-team-mode: GHSA-7r7x-px4j-w4jg ; MAL-2026-20315
+VERSION: npm | dsh-blue-team-mode | 3.0.0-beta.17
+VERSION: npm | dsh-blue-team-mode | 3.0.0-beta.18
+VERSION: npm | dsh-blue-team-mode | 3.0.0-beta.19
+VERSION: npm | dsh-blue-team-mode | 3.0.0-beta.20
+VERSION: npm | dsh-blue-team-mode | 3.0.0-beta.21
+# npm gs-pwm-ooba: GHSA-g8m2-jvf5-c3x4 ; MAL-2025-4176
+VERSION: npm | gs-pwm-ooba | 1.0.0
+VERSION: npm | gs-pwm-ooba | 12.0.0
+# npm itsa-jsext: GHSA-ghxr-rx67-45jh ; MAL-2026-20734
+VERSION: npm | itsa-jsext | 2.0.3
+# npm lilith-skill: GHSA-7mj6-995p-927j ; MAL-2026-20746
+VERSION: npm | lilith-skill | 0.1.3
+# npm qrcode-reader-vue3: GHSA-9q69-8j7m-ppmh ; MAL-2026-20129
+VERSION: npm | qrcode-reader-vue3 | 3.1.4
+# npm tzero-mcp: GHSA-pm3r-rxg9-cj5j ; MAL-2026-20659
+VERSION: npm | tzero-mcp | 12.3.0
+# npm vant: GHSA-j2hq-r459-pg6f ; MAL-2026-20107
+VERSION: npm | vant | 2.13.3
+VERSION: npm | vant | 2.13.4
+VERSION: npm | vant | 2.13.5
+VERSION: npm | vant | 3.6.13
+VERSION: npm | vant | 3.6.14
+VERSION: npm | vant | 3.6.15
+VERSION: npm | vant | 4.9.11
+VERSION: npm | vant | 4.9.12
+VERSION: npm | vant | 4.9.13
+VERSION: npm | vant | 4.9.14
+# npm wechaty-puppet-bridge: GHSA-wj8q-4753-qc4p ; MAL-2026-20747
+VERSION: npm | wechaty-puppet-bridge | 0.17.12
+VERSION: npm | wechaty-puppet-bridge | 0.17.14
+VERSION: npm | wechaty-puppet-bridge | 0.17.15
+VERSION: npm | wechaty-puppet-bridge | 0.17.17
+# npm @zaip-ai/cli: additional flagged releases (GHSA-ffq4-h5jm-8pqr ; MAL-2026-18364)
+VERSION: npm | @zaip-ai/cli | 7.10.0
+VERSION: npm | @zaip-ai/cli | 7.11.0
+VERSION: npm | @zaip-ai/cli | 7.12.0
+VERSION: npm | @zaip-ai/cli | 7.13.0
+VERSION: npm | @zaip-ai/cli | 7.14.0
+# npm opencode-skills-collection: additional flagged releases (GHSA-9855-prwc-mfp2 ; MAL-2026-18193)
+VERSION: npm | opencode-skills-collection | 4.1.41
+VERSION: npm | opencode-skills-collection | 4.1.44
+VERSION: npm | opencode-skills-collection | 4.1.46
+VERSION: npm | opencode-skills-collection | 4.1.48
+
+# source: https://api.github.com/advisories?type=malware&published=2026-11-17..2026-12-02 + https://osv.dev — queried 2026-12-02
+# Disputed advisories on live projects with real history: independent analyses (LPM firewall,
+# upstream release notes) explain the flagged behaviour as product functionality or test
+# fixtures, but the advisory stands. Kept as exact VERSION records for the flagged releases
+# only, so they still HALT for human review while other releases pass.
+# npm 1cat-tunnel-client-zx: MAL-2026-4778
+VERSION: npm | 1cat-tunnel-client-zx | 1.0.0
+VERSION: npm | 1cat-tunnel-client-zx | 1.0.1
+VERSION: npm | 1cat-tunnel-client-zx | 1.0.2
+VERSION: npm | 1cat-tunnel-client-zx | 1.0.3
+# npm @1outres/dsh-bot-connector-desktop: GHSA-jgfj-8xjp-7w7g ; MAL-2026-20647
+VERSION: npm | @1outres/dsh-bot-connector-desktop | 0.4.0
+VERSION: npm | @1outres/dsh-bot-connector-desktop | 0.4.1
+# npm @omnitron-dev/omnitron: GHSA-xpw5-gfcw-m3cj ; MAL-2026-20687
+VERSION: npm | @omnitron-dev/omnitron | 0.4.18
+# npm @thepayulink/server: GHSA-79f8-6qm5-fr58 ; MAL-2026-10719
+VERSION: npm | @thepayulink/server | 2.0.0
+# npm dsh-locator: GHSA-r6vw-9fq7-mwh5 ; MAL-2026-20626
+VERSION: npm | dsh-locator | 0.21.1
+# npm mayx-blog: GHSA-gmwr-j73c-6xw3 ; MAL-2026-20296
+VERSION: npm | mayx-blog | 0.0.0-g0938411
+VERSION: npm | mayx-blog | 1.0.0
+# npm obfuscation-detector: GHSA-2f84-r5f9-388p ; MAL-2026-20515
+VERSION: npm | obfuscation-detector | 3.0.1
+VERSION: npm | obfuscation-detector | 3.1.0
+# npm youseethemoney: GHSA-r6j6-xjc5-xfx9 ; MAL-2026-20425
+VERSION: npm | youseethemoney | 1.0.1
+
+# Not listed (advisory judged a false positive with high confidence after review): npm @bananacool467/ui-tools, npm kartykgithub-bulk-versions, npm skilldrop-cli.
+
+# source: GHSA / OSV malware records above — queried 2026-12-02
+# Malicious packages whose name is a live, unrelated package in another ecosystem. A plain
+# entry would match the namesake everywhere, so each is listed VERSION-only with every release
+# its own registry (or the advisory) knows, scoping the match to the malicious ecosystem.
+# PyPI autoreply (live namesake: RubyGems, crates.io, npm) — GHSA-29mh-92c7-hhmx ; MAL-2026-20749
+VERSION: PyPI | autoreply | 0.1.0
+VERSION: PyPI | autoreply | 0.1.1
+VERSION: PyPI | autoreply | 0.1.2
+VERSION: PyPI | autoreply | 0.1.3
+VERSION: PyPI | autoreply | 0.1.4
+VERSION: PyPI | autoreply | 0.1.5
+VERSION: PyPI | autoreply | 0.1.6
+VERSION: PyPI | autoreply | 0.1.7
+VERSION: PyPI | autoreply | 0.1.8
+VERSION: PyPI | autoreply | 0.1.9
+VERSION: PyPI | autoreply | 0.2.1
+# PyPI graphex (live namesake: crates.io, npm) — MAL-2025-6517
+VERSION: PyPI | graphex | 3.5.10
+VERSION: PyPI | graphex | 3.5.7
+VERSION: PyPI | graphex | 3.5.8
+VERSION: PyPI | graphex | 3.5.9
+# npm app-use (live namesake: PyPI) — GHSA-cpp9-25vr-crc4 ; MAL-2026-20372
+VERSION: npm | app-use | 0.1.5
+VERSION: npm | app-use | 0.1.6
+VERSION: npm | app-use | 0.1.7
+VERSION: npm | app-use | 0.1.8
+VERSION: npm | app-use | 0.1.9
+VERSION: npm | app-use | 0.2.1
+VERSION: npm | app-use | 0.2.2
+VERSION: npm | app-use | 0.2.3
+VERSION: npm | app-use | 0.2.4
+VERSION: npm | app-use | 0.2.5
+VERSION: npm | app-use | 0.2.6
+VERSION: npm | app-use | 0.2.8
+VERSION: npm | app-use | 0.3.0
+# npm bcdt (live namesake: crates.io) — GHSA-fvvj-g7hq-q83p ; MAL-2026-20600
+VERSION: npm | bcdt | 0.0.6
+# npm cusip (live namesake: crates.io) — GHSA-929m-xqgq-c3c3 ; MAL-2024-2047
+VERSION: npm | cusip | 99.99.99
+# npm dhaka (live namesake: RubyGems) — GHSA-hg6p-gq65-grp4 ; MAL-2026-20229
+VERSION: npm | dhaka | 0.0.0-dev-202603280649
+VERSION: npm | dhaka | 0.0.0-dev-202603281859
+# npm eicar (live namesake: PyPI) — GHSA-xf27-jwrq-f4x7 ; MAL-2026-20802
+VERSION: npm | eicar | 1.0.0
+# npm executor-http (live namesake: PyPI) — GHSA-gr98-825g-cr45 ; MAL-2024-9608
+VERSION: npm | executor-http | 213.21.24
+# npm gator-client (live namesake: PyPI) — GHSA-jrf3-vfx4-8vqh ; GHSA-r569-8mc4-rfp6 ; MAL-2026-4569
+VERSION: npm | gator-client | 9.9.0
+VERSION: npm | gator-client | 9.9.11
+# npm graphlink (live namesake: crates.io) — GHSA-r79x-phr5-c8hh ; MAL-2025-192631
+VERSION: npm | graphlink | 1.8.11
+VERSION: npm | graphlink | 2.2.6
+VERSION: npm | graphlink | 2.2.7
+# npm gtm-js (live namesake: crates.io) — GHSA-rh8g-g276-pqpv ; MAL-2024-2442
+VERSION: npm | gtm-js | 99.99.99
+# npm heliotrope (live namesake: crates.io) — GHSA-pqf5-v7v2-prf2 ; MAL-2024-2457
+VERSION: npm | heliotrope | 0.9.9
+VERSION: npm | heliotrope | 1.9.9
+VERSION: npm | heliotrope | 9.9.9
+VERSION: npm | heliotrope | 99.9.9
+# npm iconpark (live namesake: RubyGems) — GHSA-72fj-6279-w8r2 ; MAL-2024-11368
+VERSION: npm | iconpark | 9.3.5
+# npm justgiving (live namesake: RubyGems) — GHSA-8g5p-hcr7-8c4j ; MAL-2024-2575
+VERSION: npm | justgiving | 1.0.0
+# npm kepler (live namesake: PyPI, RubyGems, crates.io) — GHSA-4h56-85v2-4qj4 ; GHSA-4vx4-f3cp-29qp ; MAL-2026-13369 (scanner-evidenced 2026 version-inflation releases only; the 2013 0.0.1-1.0.0 releases come only from an all-versions range)
+VERSION: npm | kepler | 1.0.999
+VERSION: npm | kepler | 1.999.999
+VERSION: npm | kepler | 2.0.999
+VERSION: npm | kepler | 2.1.999
+VERSION: npm | kepler | 2.2.999
+VERSION: npm | kepler | 2.6.999
+VERSION: npm | kepler | 2.999.999
+VERSION: npm | kepler | 4.999.999
+VERSION: npm | kepler | 5.0.999
+VERSION: npm | kepler | 5.999.999
+VERSION: npm | kepler | 99.99.99
+# npm linkedin-sdk (live namesake: PyPI) — GHSA-hccg-4vjp-444f ; MAL-2025-1878
+VERSION: npm | linkedin-sdk | 999.9.9
+# npm matrix-lite (live namesake: PyPI) — GHSA-mrmg-m523-qqq5
+VERSION: npm | matrix-lite | 0.1.0
+VERSION: npm | matrix-lite | 0.2.0
+VERSION: npm | matrix-lite | 0.3.0
+VERSION: npm | matrix-lite | 0.4.0
+VERSION: npm | matrix-lite | 0.4.1
+# npm truffle-kit (live namesake: PyPI) — GHSA-642c-p559-rmr5 ; MAL-2026-20293
+VERSION: npm | truffle-kit | 3.3.2
+# npm warpcast (live namesake: PyPI) — GHSA-gvx2-mxgq-hwmp ; MAL-2026-20086
+VERSION: npm | warpcast | 1.0.0
+# npm yangon (live namesake: crates.io) — GHSA-3hj5-cm6m-jpf4 ; MAL-2026-20246
+VERSION: npm | yangon | 0.0.0-dev-202603280649
+VERSION: npm | yangon | 0.0.0-dev-202603281254
+VERSION: npm | yangon | 0.0.0-dev-202603281859
+# Also VERSION-only (advisory releases only) because a plain entry would match a legitimate lockfile
+# token elsewhere (Composer platform package, Packagist / Go path component, npm bin name) or the
+# name has live releases outside the advisory set. Every new plain name was swept against Packagist
+# package components, Composer platform names and popular npm scoped base names (scoped names never
+# yield a bare candidate) on 2026-12-02; Go module path components (pkg.go.dev rate-limited) and npm
+# `bin` names were not swept, and are left to the offline false-positive scan of real lockfiles:
+# PyPI neural-compressor-jax (live 3.9 / 3.10 from intel/neural-compressor) — MAL-2026-1035
+VERSION: PyPI | neural-compressor-jax | 0.0.0
+VERSION: PyPI | neural-compressor-jax | 1.0.0
+# PyPI skillspector (live NVIDIA/SkillSpector releases) — MAL-2026-6561
+VERSION: PyPI | skillspector | 0.0.1
+VERSION: PyPI | skillspector | 0.0.2
+VERSION: PyPI | skillspector | 0.0.3
+VERSION: PyPI | skillspector | 0.0.4
+VERSION: PyPI | skillspector | 2.3.7
+VERSION: PyPI | skillspector | 2.3.8
+VERSION: PyPI | skillspector | 2.3.9
+VERSION: PyPI | skillspector | 2.3.10
+# crates.io toxid (live PyPI namesake) — https://github.com/rust-lang/crates.io-index-archive/commit/125547648e20d7987c68b754cf04182023387051 ; https://www.ossprey.com/blog/are-threat-actors-increasingly-targeting-rust
+VERSION: crates.io | toxid | 0.1.0
+VERSION: crates.io | toxid | 0.1.1
+# npm @pkgship/frps-windows-amd64 (live releases outside the advisory) — GHSA-r9wp-474x-c72c ; MAL-2026-20321
+VERSION: npm | @pkgship/frps-windows-amd64 | 0.71.1
+# npm @selorax/app-sdk (live releases outside the advisory) — GHSA-cjhw-w6p8-f9x8 ; MAL-2026-20713
+VERSION: npm | @selorax/app-sdk | 2.1.0
+# npm ext-dom (Composer platform package ext-dom) — GHSA-f7j4-vm9m-4r27 ; MAL-2024-2352
+VERSION: npm | ext-dom | 1.0.0
+# npm gravityforms (Packagist component) — GHSA-f852-mq6r-9rxj ; MAL-2024-2438
+VERSION: npm | gravityforms | 2.5.10
+# npm humhub (Packagist vendor humhub/*) — GHSA-v8gp-jhcp-m73f ; MAL-2025-48844
+VERSION: npm | humhub | 5.0.0
+VERSION: npm | humhub | 5.0.3
+VERSION: npm | humhub | 5.0.6
+# npm ilogtail (Go module github.com/alibaba/ilogtail) — GHSA-gwjp-f2cp-j3jx ; MAL-2024-11370
+VERSION: npm | ilogtail | 99.11.18
+# npm wp-env (bin name of @wordpress/env; Packagist component) — GHSA-c72p-mfvw-qwg2 ; MAL-2026-5582
+VERSION: npm | wp-env | 1.0.0
+# npm devedge (Packagist vendor devedge/*) — MAL-2024-2088
+VERSION: npm | devedge | 9.4.9
+# npm google-gateway (Packagist component ages/google-gateway) — MAL-2025-1821
+VERSION: npm | google-gateway | 999.9.9
+# npm google-sdk (Packagist component nora/google-sdk) — MAL-2025-1827
+VERSION: npm | google-sdk | 999.9.9
+# npm ide-stubs (Packagist component phalcon/ide-stubs) — MAL-2025-22958
+VERSION: npm | ide-stubs | 0.6.0
+# npm opentracing-shim (Packagist component open-telemetry/opentracing-shim) — MAL-2026-20584
+VERSION: npm | opentracing-shim | 55.33.111
+# npm proto-bin (Packagist component sqrt-cat/proto-bin) — MAL-2026-5921
+VERSION: npm | proto-bin | 2.3.3
+VERSION: npm | proto-bin | 2.5.1
+VERSION: npm | proto-bin | 2.5.2
+VERSION: npm | proto-bin | 2.5.3
+# Dependency-confusion squats of a project's internal package names: the same unscoped name is a
+# workspace path (`packages/<name>`) in that project's own lockfiles, so a plain entry would halt it.
+# Advisory releases only (OSV MAL), plus names that are English words found in lockfile description text:
+# npm device-intelligence (monorepo workspace path of @cside.dev/device-intelligence) — MAL-2025-6922
+VERSION: npm | device-intelligence | 9.9.9
+# npm e2e-test-server (monorepo workspace path of @nextcloud/e2e-test-server) — MAL-2025-47654
+VERSION: npm | e2e-test-server | 10.0.1
+# npm esbuild-plugin-global-externals (monorepo workspace path of @fal-works/esbuild-plugin-global-externals) — MAL-2024-9597
+VERSION: npm | esbuild-plugin-global-externals | 213.21.24
+# npm eslint-config-sdk (monorepo workspace path of @sentry-internal/eslint-config-sdk) — MAL-2025-192952
+VERSION: npm | eslint-config-sdk | 1.0.0
+VERSION: npm | eslint-config-sdk | 1.0.1
+VERSION: npm | eslint-config-sdk | 1.1.2
+VERSION: npm | eslint-config-sdk | 1.1.3
+VERSION: npm | eslint-config-sdk | 100.0.0
+VERSION: npm | eslint-config-sdk | 101.0.1
+VERSION: npm | eslint-config-sdk | 101.0.2
+VERSION: npm | eslint-config-sdk | 101.0.3
+VERSION: npm | eslint-config-sdk | 101.0.4
+VERSION: npm | eslint-config-sdk | 99.0.0
+# npm eslint-plugin-wpvip (monorepo workspace path of @automattic/eslint-plugin-wpvip) — MAL-2025-1807
+VERSION: npm | eslint-plugin-wpvip | 1.0.0
+VERSION: npm | eslint-plugin-wpvip | 2.0.0
+# npm eventstream-codec (monorepo workspace path of @smithy/eventstream-codec) — MAL-2024-9602
+VERSION: npm | eventstream-codec | 213.21.24
+# npm eventstream-serde-browser (monorepo workspace path of @smithy/eventstream-serde-browser) — MAL-2024-9603
+VERSION: npm | eventstream-serde-browser | 213.21.24
+# npm eventstream-serde-config-resolver (monorepo workspace path of @smithy/eventstream-serde-config-resolver) — MAL-2024-9604
+VERSION: npm | eventstream-serde-config-resolver | 213.21.24
+# npm eventstream-serde-universal (monorepo workspace path of @smithy/eventstream-serde-universal) — MAL-2024-9605
+VERSION: npm | eventstream-serde-universal | 213.21.24
+# npm explat-client (monorepo workspace path of @automattic/explat-client) — MAL-2025-1808
+VERSION: npm | explat-client | 1.0.0
+VERSION: npm | explat-client | 2.0.0
+# npm explat-client-react-helpers (monorepo workspace path of @automattic/explat-client-react-helpers) — MAL-2025-1809
+VERSION: npm | explat-client-react-helpers | 1.0.0
+VERSION: npm | explat-client-react-helpers | 2.0.0
+# npm exporter-trace-otlp-http (monorepo workspace path of @opentelemetry/exporter-trace-otlp-http) — MAL-2024-9611
+VERSION: npm | exporter-trace-otlp-http | 213.21.24
+# npm exporter-trace-otlp-proto (monorepo workspace path of @opentelemetry/exporter-trace-otlp-proto) — MAL-2024-9612
+VERSION: npm | exporter-trace-otlp-proto | 213.21.24
+# npm extension-blockquote (monorepo workspace path of @tiptap/extension-blockquote) — MAL-2024-9613
+VERSION: npm | extension-blockquote | 213.21.24
+# npm extension-bold (monorepo workspace path of @tiptap/extension-bold) — MAL-2024-9614
+VERSION: npm | extension-bold | 213.21.24
+# npm extension-bubble-menu (monorepo workspace path of @tiptap/extension-bubble-menu) — MAL-2024-9615
+VERSION: npm | extension-bubble-menu | 213.21.24
+# npm extension-bullet-list (monorepo workspace path of @tiptap/extension-bullet-list) — MAL-2024-9616
+VERSION: npm | extension-bullet-list | 213.21.24
+# npm extension-document (monorepo workspace path of @tiptap/extension-document) — MAL-2024-9617
+VERSION: npm | extension-document | 213.21.24
+# npm extension-dropcursor (monorepo workspace path of @tiptap/extension-dropcursor) — MAL-2024-9618
+VERSION: npm | extension-dropcursor | 213.21.24
+# npm extension-floating-menu (monorepo workspace path of @tiptap/extension-floating-menu) — MAL-2024-9619
+VERSION: npm | extension-floating-menu | 213.21.24
+# npm extension-gapcursor (monorepo workspace path of @tiptap/extension-gapcursor) — MAL-2024-9620
+VERSION: npm | extension-gapcursor | 213.21.24
+# npm extension-hard-break (monorepo workspace path of @tiptap/extension-hard-break) — MAL-2024-9621
+VERSION: npm | extension-hard-break | 213.21.24
+# npm extension-heading (monorepo workspace path of @tiptap/extension-heading) — MAL-2024-9622
+VERSION: npm | extension-heading | 213.21.24
+# npm extension-horizontal-rule (monorepo workspace path of @tiptap/extension-horizontal-rule) — MAL-2024-9623
+VERSION: npm | extension-horizontal-rule | 213.21.24
+# npm extension-image (monorepo workspace path of @tiptap/extension-image) — MAL-2024-9624
+VERSION: npm | extension-image | 213.21.24
+# npm extension-paragraph (monorepo workspace path of @tiptap/extension-paragraph) — MAL-2024-9625
+VERSION: npm | extension-paragraph | 213.21.24
+# npm github-loader (monorepo workspace path of @graphql-tools/github-loader) — MAL-2024-9643
+VERSION: npm | github-loader | 213.21.24
+# npm gql-tag-operations (monorepo workspace path of @graphql-codegen/gql-tag-operations) — MAL-2024-9646
+VERSION: npm | gql-tag-operations | 213.21.24
+# npm happychat-connection (monorepo workspace path of @automattic/happychat-connection) — MAL-2025-1832
+VERSION: npm | happychat-connection | 1.0.0
+VERSION: npm | happychat-connection | 2.0.0
+# npm hugo-cloudflare-docs (monorepo workspace path of @cloudflare/hugo-cloudflare-docs) — MAL-2024-2492
+VERSION: npm | hugo-cloudflare-docs | 1.0.0
+# npm icons-generator (monorepo workspace path of @uxf/icons-generator) — MAL-2025-22942
+VERSION: npm | icons-generator | 0.0.1
+VERSION: npm | icons-generator | 0.0.2
+VERSION: npm | icons-generator | 0.0.3
+VERSION: npm | icons-generator | 1.1.1
+VERSION: npm | icons-generator | 1.3.5
+# npm instrumentation-express (monorepo workspace path of @opentelemetry/instrumentation-express) — MAL-2024-9667
+VERSION: npm | instrumentation-express | 213.21.24
+# npm instrumentation-grpc (monorepo workspace path of @opentelemetry/instrumentation-grpc) — MAL-2024-9668
+VERSION: npm | instrumentation-grpc | 213.21.24
+# npm instrumentation-ioredis (monorepo workspace path of @opentelemetry/instrumentation-ioredis) — MAL-2024-9669
+VERSION: npm | instrumentation-ioredis | 213.21.24
+# npm instrumentation-pg (monorepo workspace path of @opentelemetry/instrumentation-pg) — MAL-2024-9670
+VERSION: npm | instrumentation-pg | 213.21.24
+# npm internal-runtime (monorepo workspace path of @encore.dev/internal-runtime) — MAL-2025-48846
+VERSION: npm | internal-runtime | 10.0.1
+# npm iron-demo-helpers (monorepo workspace path of @polymer/iron-demo-helpers) — MAL-2026-1755
+VERSION: npm | iron-demo-helpers | 5.5.0
+# npm key-transparency (Go module github.com/google/key-transparency path component) — MAL-2025-41577
+VERSION: npm | key-transparency | 99.99.99
+# npm launchpad-ui (monorepo workspace path of @polymathnetwork/launchpad-ui) — MAL-2025-670
+VERSION: npm | launchpad-ui | 1.0.0
+# npm lbank-connector (monorepo workspace path of @lbankcom/lbank-connector) — MAL-2025-191578
+VERSION: npm | lbank-connector | 1.0.0
+# npm lib-dynamodb (monorepo workspace path of @aws-sdk/lib-dynamodb) — MAL-2024-9686
+VERSION: npm | lib-dynamodb | 213.21.24
+# npm lib-storage (monorepo workspace path of @aws-sdk/lib-storage) — MAL-2024-9687
+VERSION: npm | lib-storage | 213.21.24
+# npm linux-loong64 (monorepo workspace path of @xmtr/linux-loong64) — MAL-2024-9692
+VERSION: npm | linux-loong64 | 213.21.24
+# npm linux-ppc64 (monorepo workspace path of @xmtr/linux-ppc64) — MAL-2024-9693
+VERSION: npm | linux-ppc64 | 213.21.24
+# npm okta-signin-widget (monorepo workspace path of @okta/okta-signin-widget) — MAL-2026-93
+VERSION: npm | okta-signin-widget | 1.0.0
+VERSION: npm | okta-signin-widget | 8.2.31
+# npm playwright-config (monorepo workspace path of @charcuterie/playwright-config) — MAL-2026-20111
+VERSION: npm | playwright-config | 20.20.20
+# npm plugin-vue (monorepo workspace path of @vitejs/plugin-vue) — MAL-2026-425
+VERSION: npm | plugin-vue | 1.0.1
+VERSION: npm | plugin-vue | 8.0.11
+# npm storage-types (monorepo workspace path of @firebase/storage-types) — MAL-2026-430
+VERSION: npm | storage-types | 1.0.1
+VERSION: npm | storage-types | 8.0.11
+# npm theme-neutral (monorepo workspace path of @astryxdesign/theme-neutral) — MAL-2026-371
+VERSION: npm | theme-neutral | 100.0.0
+# npm hoppscotch-agent (Hoppscotch workspace package in its own Cargo.lock / pnpm-lock.yaml) — MAL-2026-150
+VERSION: npm | hoppscotch-agent | 1.0.0
+# npm engineers (English word in poetry.lock / composer.lock description text) — MAL-2026-1724
+VERSION: npm | engineers | 0.0.0-0
+VERSION: npm | engineers | 0.0.0-1
+# npm hyperpure (English word in poetry.lock / composer.lock description text) — MAL-2026-6370
+VERSION: npm | hyperpure | 1.0.0
+# npm veteran (English word in poetry.lock / composer.lock description text) — MAL-2026-4703
+VERSION: npm | veteran | 1.0.11
+VERSION: npm | veteran | 1.0.3
+VERSION: npm | veteran | 1.0.5
+# npm elkeid (Go module github.com/bytedance/elkeid path component) — MAL-2024-11345
+VERSION: npm | elkeid | 9.3.5
+# npm ember-quickstart (root project name generated by Ember's Quick Start (0.0.0)) — MAL-2026-20673
+VERSION: npm | ember-quickstart | 1.0.0
+# npm hoppscotch-sh-admin (Hoppscotch pnpm workspace package) — MAL-2025-835
+VERSION: npm | hoppscotch-sh-admin | 1.0.0
+VERSION: npm | hoppscotch-sh-admin | 1.1.0
+VERSION: npm | hoppscotch-sh-admin | 1.1.1
+# npm insomnia-api (Kong/insomnia package-lock workspace link) — MAL-2026-2773
+VERSION: npm | insomnia-api | 99.0.0
+VERSION: npm | insomnia-api | 99.0.1
+# npm insomnia-scripting-environment (Kong/insomnia package-lock workspace link) — MAL-2026-2774
+VERSION: npm | insomnia-scripting-environment | 99.0.0
+VERSION: npm | insomnia-scripting-environment | 99.0.1
+# npm insomnia-smoke-test (Kong/insomnia package-lock workspace link) — MAL-2026-2775
+VERSION: npm | insomnia-smoke-test | 99.0.1
+# npm http-example (open-telemetry/opentelemetry-js package-lock workspace link) — MAL-2026-20574
+VERSION: npm | http-example | 55.33.111
+# npm https-example (open-telemetry/opentelemetry-js package-lock workspace link) — MAL-2026-20575
+VERSION: npm | https-example | 55.33.111
+# npm propagation-validation-server (open-telemetry/opentelemetry-js package-lock workspace link) — MAL-2026-20585
+VERSION: npm | propagation-validation-server | 55.33.111
+# npm example-ssr (epam/ketcher package-lock workspace link) — MAL-2025-48841
+VERSION: npm | example-ssr | 55.33.11
+VERSION: npm | example-ssr | 55.33.111
+# npm ketcher-react-app (epam/ketcher package-lock workspace link) — MAL-2025-48850
+VERSION: npm | ketcher-react-app | 55.33.11
+VERSION: npm | ketcher-react-app | 55.33.111
+# Project-like names (an `example` / `demo` / `starter` / `clone` / `template` app name that independent projects also
+# use as their own root package name, e.g. discord-clone tutorial apps, forks of hardhat-starter-kit) — advisory releases only:
+# npm boxy-demo-tokens — MAL-2026-13037
+VERSION: npm | boxy-demo-tokens | 35.2.7
+# npm demo-mercadopago-mcp-server — MAL-2025-48558
+VERSION: npm | demo-mercadopago-mcp-server | 99.0.0
+VERSION: npm | demo-mercadopago-mcp-server | 99.0.1
+VERSION: npm | demo-mercadopago-mcp-server | 99.0.2
+VERSION: npm | demo-mercadopago-mcp-server | 99.0.3
+VERSION: npm | demo-mercadopago-mcp-server | 99.0.4
+VERSION: npm | demo-mercadopago-mcp-server | 99.0.5
+# npm devoxx-demo-confusion — MAL-2024-2090
+VERSION: npm | devoxx-demo-confusion | 0.0.10
+# npm discord-clone — MAL-2024-11341
+VERSION: npm | discord-clone | 999.0.2
+VERSION: npm | discord-clone | 999.9.92
+# npm dns-example — MAL-2026-20559
+VERSION: npm | dns-example | 55.33.111
+# npm docusaurus-2-facebook-template — MAL-2024-2110
+VERSION: npm | docusaurus-2-facebook-template | 4.0.0-alpha.1
+# npm dubbo-web-example — MAL-2026-1720
+VERSION: npm | dubbo-web-example | 999.0.104
+# npm elgato-webhid-jaas-demo — MAL-2025-825
+VERSION: npm | elgato-webhid-jaas-demo | 1.0.0
+# npm ent-profile-template — MAL-2025-6414
+VERSION: npm | ent-profile-template | 0.9.9
+# npm ethical-ping-example — MAL-2025-6720
+VERSION: npm | ethical-ping-example | 1.1.1
+VERSION: npm | ethical-ping-example | 1.3.5
+# npm example-arc-server — MAL-2024-2347
+VERSION: npm | example-arc-server | 100.0.1
+VERSION: npm | example-arc-server | 100.0.2
+VERSION: npm | example-arc-server | 5.999.1
+VERSION: npm | example-arc-server | 7.999.1
+# npm example-arc-server-request-local — MAL-2024-2348
+VERSION: npm | example-arc-server-request-local | 100.0.1
+VERSION: npm | example-arc-server-request-local | 100.0.2
+VERSION: npm | example-arc-server-request-local | 7.999.1
+# npm example-b2b — MAL-2025-47660
+VERSION: npm | example-b2b | 10.0.1
+# npm example-basic-tracer-node — MAL-2026-20561
+VERSION: npm | example-basic-tracer-node | 55.33.111
+# npm example-custom-cart-method — MAL-2025-47661
+VERSION: npm | example-custom-cart-method | 10.0.1
+# npm example-express-web — MAL-2025-47662
+VERSION: npm | example-express-web | 10.0.1
+# npm example-fastify — MAL-2026-20562
+VERSION: npm | example-fastify | 55.33.111
+# npm example-fastify-web — MAL-2025-47663
+VERSION: npm | example-fastify-web | 10.0.1
+# npm example-gtm — MAL-2024-9607
+VERSION: npm | example-gtm | 4.0.0
+# npm example-helpers — MAL-2024-2349
+VERSION: npm | example-helpers | 25.0.1-ep.2
+# npm example-infinite-scroll — MAL-2025-47664
+VERSION: npm | example-infinite-scroll | 10.0.1
+VERSION: npm | example-infinite-scroll | 10.0.2
+# npm example-legacy-customer-account-flow — MAL-2025-47665
+VERSION: npm | example-legacy-customer-account-flow | 10.0.1
+# npm example-partytown — MAL-2025-47667
+VERSION: npm | example-partytown | 10.0.1
+# npm example-third-party-queries-caching — MAL-2025-47668
+VERSION: npm | example-third-party-queries-caching | 10.0.1
+# npm example-yarn — MAL-2025-655
+VERSION: npm | example-yarn | 1.0.0
+# npm falcor-hapi-demo — MAL-2024-2357
+VERSION: npm | falcor-hapi-demo | 1.5.5
+# npm grpc-js-example — MAL-2026-20568
+VERSION: npm | grpc-js-example | 55.33.111
+# npm gruf-demo — MAL-2024-2440
+VERSION: npm | gruf-demo | 4.0.2
+# npm hapi-example — MAL-2026-20569
+VERSION: npm | hapi-example | 55.33.111
+# npm hardhat-starter-kit — MAL-2026-2769
+VERSION: npm | hardhat-starter-kit | 99.0.1
+# npm hello-demo-lib — MAL-2024-2458
+VERSION: npm | hello-demo-lib | 1.0.2
+# npm host-metrics-example — MAL-2026-20573
+VERSION: npm | host-metrics-example | 55.33.111
+# npm hypernova-simple-example — MAL-2025-4182
+VERSION: npm | hypernova-simple-example | 1.0.0
+# npm index-template-lol — MAL-2024-2510
+VERSION: npm | index-template-lol | 0.0.7
+# npm ingest-demo — MAL-2025-1848
+VERSION: npm | ingest-demo | 1.0.0
+# npm ioredis-example — MAL-2026-20576
+VERSION: npm | ioredis-example | 55.33.111
+# npm isomorphic-random-example — MAL-2024-9673
+VERSION: npm | isomorphic-random-example | 1.2.2
+# npm kol-demo — MAL-2024-2584
+VERSION: npm | kol-demo | 1.0.2
+# npm kucoin-universal-sdk-example — MAL-2025-5083
+VERSION: npm | kucoin-universal-sdk-example | 2.0.0
+# npm memcached-example — MAL-2026-20578
+VERSION: npm | memcached-example | 55.33.111
+# npm mysql-example — MAL-2026-20582
+VERSION: npm | mysql-example | 55.33.111
+# npm opentelemetry-plugin-graphql-example — MAL-2026-20583
+VERSION: npm | opentelemetry-plugin-graphql-example | 55.33.111
+# npm react-load-example — MAL-2026-20586
+VERSION: npm | react-load-example | 55.33.111
+# npm react-load-preact-example — MAL-2026-20587
+VERSION: npm | react-load-preact-example | 55.33.111
+# npm redis-example — MAL-2026-20588
+VERSION: npm | redis-example | 55.33.111
+# npm restify-example — MAL-2026-20589
+VERSION: npm | restify-example | 55.33.111
+# npm router-example — MAL-2026-20590
+VERSION: npm | router-example | 55.33.111
+# npm tls-example — MAL-2026-20593
+VERSION: npm | tls-example | 55.33.111
+# npm web-tracer-example — MAL-2026-20595
+VERSION: npm | web-tracer-example | 55.33.111
+# Previously excluded as stage-only; the artifact reports name the malicious releases:
+# npm wallet-adapter-wallets — GHSA-j2h2-53fq-rgmm ; https://firewall.lpm.dev/npm/wallet-adapter-wallets (1.2.0, postinstall binary dropper)
+VERSION: npm | wallet-adapter-wallets | 1.2.0
+# npm aio-commerce-lib-config — GHSA-mgc3-c65x-58g4 ; MAL-2026-20829 ; https://firewall.lpm.dev/npm/aio-commerce-lib-config
+VERSION: npm | aio-commerce-lib-config | 22.0.0
+# npm instrumentation-undici — GHSA-xqrc-pjq4-v9m9 ; MAL-2026-20437 ; https://firewall.lpm.dev/npm/instrumentation-undici
+VERSION: npm | instrumentation-undici | 3.0.4
+VERSION: npm | instrumentation-undici | 3.0.5
+# Residual (accepted, fails safe to review): a package-lock.json workspace record (`"link": true`, no version)
+# for a squatted name still halts its target's own monorepo as VERSION UNVERIFIED — today open-telemetry/
+# opentelemetry-js, epam/ketcher and Kong/insomnia — until the npm extractor treats local workspace links as
+# non-registry records. Other squats of a project's internal name may likewise halt only that project's repo.
+# Likewise an unrelated project can be refused solely because its npm lockfile's own root `name` equals a
+# package-wide entry (e.g. a personal repo named like a squat); recognize such a HIT and review, it fails safe.
+# Excluded collisions with no known non-placeholder release: npm aemath; npm birmingham, npm malaga, npm mysore (only a 0.0.0-stage reservation, LPM: allowed).
+# source: vendor / researcher reports 2026-11-17..2026-12-02 (Socket, StepSecurity, Aikido, SafeDep,
+# Xygeni digests 94-95, Corgea, OpenSourceMalware, Ossprey, Snyk, Veracode, Packagist blog) and the
+# Socket supply-chain-attack tracker CSVs — retrieved 2026-12-02. Names not already covered above;
+# each verified against its registry history and the advisory / vendor analysis before listing.
+# Package-wide: attacker-owned (all versions), plus compromised Go / Packagist projects, which have no
+# exact-version extractor and so fail safe to review (bad versions in the comment).
+# Go github.com/Golang-Solutions/awesome-golang-algorithm (compromised-legit; v0.0.0-20230207181424-119fbd186544) — https://github.com/Golang-Solutions/awesome-golang-algorithm ; https://socket.dev/api/public/supply-chain-attacks/polinrider/packages.csv
+github.com/Golang-Solutions/awesome-golang-algorithm
+# Go github.com/bansal247/catalog-proj (unclear; v0.0.0-20260223113143-5605879c4dd9) — https://proxy.golang.org/github.com/bansal247/catalog-proj/@v/v0.0.0-20260223113143-5605879c4dd9.info ; https://socket.dev/api/public/supply-chain-attacks/polinrider/packages.csv
+github.com/bansal247/catalog-proj
+# Go github.com/dimetro-only/slv (attacker-owned; v1.1.6) — https://github.com/ossf/malicious-packages/pull/1848/files ; https://proxy.golang.org/github.com/dimetro-only/slv/@v/v1.1.6.info ; https://threat.wiki/tools/npm-go-queue-only-sextet-selfsigned-generator-ai-persona-dynamoveto-go-inits-november-2026/ (2026-11-26)
+github.com/dimetro-only/slv
+# Go github.com/etherdev12/go-rpc (unclear; v0.1.3) — https://github.com/ossf/malicious-packages/pull/1848/files ; https://proxy.golang.org/github.com/etherdev12/go-rpc/@v/list ; https://threat.wiki/tools/npm-go-queue-only-sextet-selfsigned-generator-ai-persona-dynamoveto-go-inits-november-2026/ (2026-11-26)
+github.com/etherdev12/go-rpc
+# Go github.com/jack8960/guuidx (attacker-owned; v1.6.0) — https://github.com/ossf/malicious-packages/pull/1848/files ; https://pkg.go.dev/github.com/jack8960/guuidx ; https://threat.wiki/tools/npm-go-queue-only-sextet-selfsigned-generator-ai-persona-dynamoveto-go-inits-november-2026/ (2026-11-26)
+github.com/jack8960/guuidx
+# Go github.com/loop2cod/gohublink-backend (compromised-legit; v0.0.0-20260815215921-59fb05ad8bbb, v0.0.0-20261025030556-bfd6bd74a2f9) — https://proxy.golang.org/github.com/loop2cod/gohublink-backend/@v/v0.0.0-20260815215921-59fb05ad8bbb.info ; https://socket.dev/api/public/supply-chain-attacks/polinrider/packages.csv
+github.com/loop2cod/gohublink-backend
+# Go github.com/mooooonstar/hkqueue (unclear; v0.0.0-20230728104011-e752de727262) — https://proxy.golang.org/github.com/mooooonstar/hkqueue/@v/v0.0.0-20230728104011-e752de727262.info ; https://socket.dev/api/public/supply-chain-attacks/polinrider/packages.csv
+github.com/mooooonstar/hkqueue
+# Go github.com/nathanim1919/global-event-feed (compromised-legit; v0.0.0-20260407213616-beaa03ebdf92) — https://proxy.golang.org/github.com/nathanim1919/global-event-feed/@v/v0.0.0-20260407213616-beaa03ebdf92.info ; https://socket.dev/api/public/supply-chain-attacks/polinrider/packages.csv
+github.com/nathanim1919/global-event-feed
+# Go github.com/thecodeghinux/blog-api (compromised-legit; v0.0.0-20241018112256-6441429bf03b) — https://proxy.golang.org/github.com/thecodeghinux/blog-api/@v/v0.0.0-20241018112256-6441429bf03b.info ; https://socket.dev/api/public/supply-chain-attacks/polinrider/packages.csv
+github.com/thecodeghinux/blog-api
+# Go github.com/thehassanraza/beacon (unclear; v0.0.0-20261002004714-09377eca8b7f) — https://proxy.golang.org/github.com/thehassanraza/beacon/@v/v0.0.0-20261002004714-09377eca8b7f.info ; https://socket.dev/api/public/supply-chain-attacks/polinrider/packages.csv
+github.com/thehassanraza/beacon
+# Packagist intercom/intercom-php (compromised-legit; 5.0.2) — https://blog.packagist.com/transparency-log-first-stage-of-organizations/ ; https://github.com/intercom/intercom-php/security/advisories/GHSA-gr3r-crp5-qrrm
+# Malicious commit e69bf4b3, clean commit 9371eba9 (GHSA-gr3r-crp5-qrrm): check the commit reference in
+# composer.lock. Package-wide, so the restored clean tag also halts for review.
+intercom/intercom-php
+# PyPI pybitjs (attacker-owned; 0.1.0) — https://corgea.com/research/polinrider-npm-packagist-go-chrome-july-2026 (2026-11-29) ; https://osv.dev/vulnerability/MAL-2026-14545 ; https://www.stepsecurity.io/blog/accurasofthire-fake-interview-developer-machines
+pybitjs
+# PyPI pyservercheck (attacker-owned; 0.1.0, 0.1.1) — https://corgea.com/research/polinrider-npm-packagist-go-chrome-july-2026 (2026-11-29) ; https://osv.dev/vulnerability/MAL-2026-15603 ; https://www.stepsecurity.io/blog/accurasofthire-fake-interview-developer-machines
+pyservercheck
+# crates.io bsr58 (attacker-owned; 0.1.0, 0.1.1) — https://github.com/rust-lang/crates.io-index-archive/commit/6c0c1c0f1070b3fb83ef242d13fd691a7076cb91 ; https://www.ossprey.com/blog/are-threat-actors-increasingly-targeting-rust
+bsr58
+# crates.io toxtg (attacker-owned; 0.1.1, 0.1.2) — https://raw.githubusercontent.com/rust-lang/crates.io-index-archive/104efb2c9d3910252846a7382932f3aba03ef5fa/to/xt/toxtg ; https://www.ossprey.com/blog/are-threat-actors-increasingly-targeting-rust
+toxtg
+# npm @outlaw1/baileys (attacker-owned; 0.0.1, 0.0.2, 0.0.3, 0.0.4) — https://corgea.com/research/phantomsub-baileys-npm-whatsapp-channel-follow-october-2026 ; https://registry.npmjs.org/@outlaw1%2fbaileys
+@outlaw1/baileys
+# npm @zervonexx/baileys (attacker-owned Baileys fork; follows hard-coded WhatsApp newsletters; 5.0.0-5.0.8) — https://firewall.lpm.dev/npm/%40zervonexx/baileys/v/5.0.7 (2026-11-29) ; https://firewall.lpm.dev/threats/malware
+@zervonexx/baileys
+# npm aetheria-baileys (attacker-owned Baileys fork; follows three hard-coded WhatsApp newsletters; 1.0.0-1.0.2) — https://firewall.lpm.dev/npm/aetheria-baileys (2026-12-01)
+aetheria-baileys
+# npm @zmatdspcrm/brandnet-connect (attacker-owned; 1.0.0) — https://corgea.com/research/leadstack-crm-connect-npm-hermes-agent-telegram-backdoor-november-2026 (2026-11-20) ; https://registry.npmjs.org/@zmatdspcrm%2fbrandnet-connect ; https://safedep.io/blog/malicious-npm-leadstack-crm-connect-hermes-agent-backdoor
+@zmatdspcrm/brandnet-connect
+# npm @zmatdspcrm/trading-connector (attacker-owned; 1.0.0, 1.0.1) — https://corgea.com/research/leadstack-crm-connect-npm-hermes-agent-telegram-backdoor-november-2026 (2026-11-20) ; https://registry.npmjs.org/@zmatdspcrm%2ftrading-connector ; https://safedep.io/blog/malicious-npm-leadstack-crm-connect-hermes-agent-backdoor
+@zmatdspcrm/trading-connector
+# npm ai-persona-sdk (attacker-owned; 1.0.0) — https://github.com/ossf/malicious-packages/pull/1848 ; https://registry.npmjs.org/ai-persona-sdk ; https://threat.wiki/tools/npm-go-queue-only-sextet-selfsigned-generator-ai-persona-dynamoveto-go-inits-november-2026/ (2026-11-26)
+ai-persona-sdk
+# npm arts-dao (attacker-owned; all) — https://api.osv.dev/v1/vulns/MAL-2025-99623 ; https://opensourcemalware.com/blog/npm-token-farming-tea-indonesianfoods (2026-11-30) ; https://registry.npmjs.org/arts-dao
+arts-dao
+# npm axios-test-one (attacker-owned; 1.19.0, 1.19.1, 1.19.2, 1.19.3, 1.19.4, 1.19.5, 1.19.6, 1.19.7) — https://corgea.com/research/winui-nuget-fake-job-assessment-msbuild-osk-sideload-november-2026 (2026-11-24) ; https://github.com/advisories/GHSA-7g4h-34vf-7565 ; https://registry.npmjs.org/axios-test-one
+axios-test-one
+# npm brandnet-connect (attacker-owned; 1.0.0, 1.0.1) — https://corgea.com/research/leadstack-crm-connect-npm-hermes-agent-telegram-backdoor-november-2026 (2026-11-20) ; https://registry.npmjs.org/brandnet-connect ; https://safedep.io/blog/malicious-npm-leadstack-crm-connect-hermes-agent-backdoor
+brandnet-connect
+# npm dynamoveto (attacker-owned; 1.0.0, 1.0.1) — https://github.com/ossf/malicious-packages/pull/1848 ; https://registry.npmjs.org/dynamoveto ; https://threat.wiki/tools/npm-go-queue-only-sextet-selfsigned-generator-ai-persona-dynamoveto-go-inits-november-2026/ (2026-11-26)
+dynamoveto
+# npm fastbcrypt (attacker-owned; 1.0.1, 1.0.2, 1.0.3, 1.0.4, 1.0.5) — https://registry.npmjs.org/fastbcrypt ; https://safedep.io/blog/clampony-npm-preinstall-telegram-stealer ; https://safedep.io/blog/npm-malware-window-databricks-5400-packages (2026-11-30)
+fastbcrypt
+# npm fs-extra-core (attacker-owned; 1.3.4) — https://corgea.com/research/winui-nuget-fake-job-assessment-msbuild-osk-sideload-november-2026 (2026-11-24) ; https://osv.dev/vulnerability/MAL-2026-11027 ; https://registry.npmjs.org/fs-extra-core
+fs-extra-core
+# npm gula-dao (attacker-owned; all) — https://github.com/gulagulali404/Gula-DAO ; https://opensourcemalware.com/blog/npm-token-farming-tea-indonesianfoods (2026-11-30) ; https://registry.npmjs.org/gula-dao
+gula-dao
+# npm ksni-technical-test (attacker-owned; all) — https://opensourcemalware.com/blog/npm-token-farming-tea-indonesianfoods (2026-11-30) ; https://registry.npmjs.org/ksni-technical-test ; https://registry.npmjs.org/yunnie-dao
+ksni-technical-test
+# npm techdumprektabv (attacker-owned; all) — https://opensourcemalware.com/blog/npm-token-farming-tea-indonesianfoods ; https://registry.npmjs.org/techdumprektabv
+techdumprektabv
+# npm telemetry-metrics (attacker-owned; 0.2.1, 0.2.2, 0.2.3, 0.2.4, 0.2.5) — https://corgea.com/research/winui-nuget-fake-job-assessment-msbuild-osk-sideload-november-2026 (2026-11-24) ; https://registry.npmjs.org/telemetry-metrics ; https://registry.npmmirror.com/telemetry-metrics
+telemetry-metrics
+# npm vitest-axios (attacker-owned; 1.0.4) — https://corgea.com/research/winui-nuget-fake-job-assessment-msbuild-osk-sideload-november-2026 (2026-11-24) ; https://osv.dev/vulnerability/MAL-2026-11030 ; https://registry.npmjs.org/vitest-axios
+vitest-axios
+# npm yunnie-dao (attacker-owned; all) — https://github.com/Yunnie-pin/yunnie-dao ; https://opensourcemalware.com/blog/npm-token-farming-tea-indonesianfoods (2026-11-30) ; https://registry.npmjs.org/yunnie-dao
+yunnie-dao
+
+# source: vendor / researcher reports above — retrieved 2026-12-02
+# Compromised legitimate packages (or version-limited flags on live projects with real history):
+# exact malicious releases only, VERSION-only so ecosystem-scoped; clean releases pass where the scanner has a trusted exact extractor.
+# Notables: PyPI durabletask 1.4.1-1.4.3 (Microsoft publishing credentials, MAL-2026-4174),
+# node-ipc 9.1.6 / 9.2.3 / 12.0.1 (May 2026 credential stealer, MAL-2026-3744) plus the 2022
+# protestware releases 9.2.2, 10.1.1, 10.1.2, 11.0.0, 11.1.0, and the itsa-* PolinRider burst.
+# PyPI durabletask — https://corgea.com/research/microsoft-agent-framework-pypi-1-26-1-1-26-2-pth-credential-stealer-november-2026 (2026-11-20) ; https://osv.dev/vulnerability/MAL-2026-4174 ; https://safedep.io/blog/microsoft-agent-framework-pypi-compromise
+VERSION: PyPI | durabletask | 1.4.1
+VERSION: PyPI | durabletask | 1.4.2
+VERSION: PyPI | durabletask | 1.4.3
+# PyPI py-edge-telemetry — https://pypi.org/project/py-edge-telemetry/ ; https://xygeni.io/blog/xygeni-malicious-code-digest-95/
+VERSION: PyPI | py-edge-telemetry | 0.1.1
+# npm fsbrowse — https://corgea.com/research/polinrider-npm-packagist-go-chrome-july-2026 (2026-11-29) ; https://github.com/advisories/GHSA-pvvh-h7rh-2c7g ; https://registry.npmjs.org/fsbrowse
+VERSION: npm | fsbrowse | 0.2.28
+# npm godot-kit — https://corgea.com/research/polinrider-npm-packagist-go-chrome-july-2026 (2026-11-29) ; https://github.com/advisories/GHSA-j7m9-r9h4-rfw8 ; https://registry.npmjs.org/godot-kit
+VERSION: npm | godot-kit | 1.0.1786316795
+# npm itsa-cli — https://corgea.com/research/polinrider-npm-packagist-go-chrome-july-2026 (2026-11-29) ; https://opensourcemalware.com/blog/polinrider-malware-found-in-2025-npm-packages ; https://registry.npmjs.org/itsa-cli
+VERSION: npm | itsa-cli | 16.5.3
+# npm itsa-react-docviewer — https://corgea.com/research/polinrider-npm-packagist-go-chrome-july-2026 (2026-11-29) ; https://opensourcemalware.com/blog/polinrider-malware-found-in-2025-npm-packages ; https://registry.npmjs.org/itsa-react-docviewer
+VERSION: npm | itsa-react-docviewer | 16.1.2
+# npm itsa-react-input — https://corgea.com/research/polinrider-npm-packagist-go-chrome-july-2026 (2026-11-29) ; https://opensourcemalware.com/blog/polinrider-malware-found-in-2025-npm-packages ; https://registry.npmjs.org/itsa-react-input
+VERSION: npm | itsa-react-input | 16.1.2
+# npm node-ipc — https://registry.npmjs.org/node-ipc ; https://safedep.io/blog/npm-malware-window-databricks-5400-packages (2026-11-30) ; https://socket.dev/api/public/supply-chain-attacks/node-ipc/packages.csv
+VERSION: npm | node-ipc | 10.1.1
+VERSION: npm | node-ipc | 10.1.2
+VERSION: npm | node-ipc | 11.0.0
+VERSION: npm | node-ipc | 11.1.0
+VERSION: npm | node-ipc | 12.0.1
+VERSION: npm | node-ipc | 9.1.6
+VERSION: npm | node-ipc | 9.2.2
+VERSION: npm | node-ipc | 9.2.3
+# npm omnirush — https://registry.npmjs.org/omnirush ; https://xygeni.io/blog/xygeni-malicious-code-digest-95/
+VERSION: npm | omnirush | 2.8.3
+VERSION: npm | omnirush | 2.8.4
+VERSION: npm | omnirush | 2.8.5
+VERSION: npm | omnirush | 2.8.6
+VERSION: npm | omnirush | 2.8.7
+VERSION: npm | omnirush | 2.8.8
+VERSION: npm | omnirush | 2.8.9
+VERSION: npm | omnirush | 2.9.0
+VERSION: npm | omnirush | 2.9.1
+VERSION: npm | omnirush | 2.9.2
+VERSION: npm | omnirush | 2.9.3
+VERSION: npm | omnirush | 2.9.4
+VERSION: npm | omnirush | 2.9.6
+VERSION: npm | omnirush | 2.9.7
+VERSION: npm | omnirush | 2.9.8
+VERSION: npm | omnirush | 2.9.9
+VERSION: npm | omnirush | 3.0.0
+VERSION: npm | omnirush | 3.0.2
+VERSION: npm | omnirush | 3.0.3
+VERSION: npm | omnirush | 3.0.4
+VERSION: npm | omnirush | 3.0.5
+# Disputed flags on live projects (medium-confidence false positive): exact flagged releases only,
+# so they still HALT for review while other releases pass.
+# npm homebridge-synsono — https://intel.aikido.dev/malware (2026-11-22) ; https://intel.aikido.dev/packages/npm/homebridge-synsono ; https://registry.npmjs.org/homebridge-synsono
+VERSION: npm | homebridge-synsono | 15.37.35
+# Not listed after review: npm react-hook-form 7.73.0 (GHSA-w8j3-qvc3-h56f withdrawn 2026-06-02 as a
+# false positive; a SafeDep recap still cites it); npm @jakoca2593/jsclamp (only a 0.0.0-stage
+# reservation, no malicious release); Go github.com/cyberspacesec/gxx (Aikido flag on v1.8.0 of a
+# documented fingerprinting tool, no payload analysis found).
+# Not listed: npm chalk / debug (2025 Qix maintainer compromise) — cited only as a historical recap
+# with no exact versions; offline coverage of pre-2026 mass compromises is a separate backfill.

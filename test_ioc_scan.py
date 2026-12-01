@@ -250,17 +250,39 @@ def test_canonical_policy_has_pinned_version_and_complete_set_shape() -> None:
         ("npm", "@emilgroup/discount-sdk", "1.5.2"),
         ("npm", "nicegui", "0.1.0"),
         ("PyPI", "fragment-api-py", "14.4.2"),
+        ("npm", "vant", "4.9.14"),
+        ("npm", "@ctrl/transmission", "7.3.1"),
+        ("npm", "node-ipc", "12.0.1"),
+        ("PyPI", "agent-framework", "1.26.1"),
+        ("PyPI", "durabletask", "1.4.2"),
+        ("npm", "app-use", "0.2.6"),
+        ("crates.io", "toxid", "0.1.1"),
+        ("PyPI", "skillspector", "2.3.10"),
+        ("npm", "ext-dom", "1.0.0"),
     }
-    assert len(actual) == 2724
+    assert len(actual) == 3111
     assert expected_sentinels <= actual
-    assert len(iocs) == 9455
-    assert sum(bool(entry.version_evidence) for entry in iocs.values()) == 619
+    assert len(iocs) == 11496
+    assert sum(bool(entry.version_evidence) for entry in iocs.values()) == 812
     assert iocs["litellm"].scope == frozenset({"PyPI"})
     assert iocs["tensorlake"].scope == frozenset({"npm"})
     assert iocs["axios"].scope == frozenset({"npm"})
     # Cross-ecosystem namesake: the npm squat is scoped so PyPI nicegui never matches.
     assert iocs["nicegui"].scope == frozenset({"npm"})
     assert iocs["fragment-api-py"].scope == frozenset({"PyPI"})
+    # Compromised legitimate packages stay ecosystem-scoped exact records.
+    assert iocs["vant"].scope == frozenset({"npm"})
+    assert iocs["agent-framework"].scope == frozenset({"PyPI"})
+    # npm app-use squat is scoped so the live PyPI app-use never matches.
+    assert iocs["app-use"].scope == frozenset({"npm"})
+    # Names that are legitimate tokens elsewhere (Composer platform package,
+    # Packagist component, live namesake) are scoped, never plain.
+    assert iocs["ext-dom"].scope == frozenset({"npm"})
+    assert iocs["ide-stubs"].scope == frozenset({"npm"})
+    assert iocs["toxid"].scope == frozenset({"crates.io"})
+    assert iocs["skillspector"].scope == frozenset({"PyPI"})
+    assert iocs["extension-bold"].scope == frozenset({"npm"})
+    assert iocs["engineers"].scope == frozenset({"npm"})
 
     complete = {
         (ecosystem, package)
