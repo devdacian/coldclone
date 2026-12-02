@@ -25,7 +25,7 @@ matching; it catches only KNOWN drops, and its few residual false positives fail
 SAFE — see the accepted limitation below). Trusted exact-version evidence is
 extracted locally from npm-family (package-lock, Yarn, pnpm, Bun text and
 binary), Cargo, Python (uv.lock, poetry.lock, and pip requirements-file
-pins; PEP 440 equality), and RubyGems (`Gemfile.lock` GEM-source specs;
+pins; PEP 440 equality), and RubyGems (Bundler lockfile GEM-source specs;
 Gem::Version equality) lockfiles. The pip requirements family
 (`requirements*.txt`, `*-requirements.txt`, `constraints*.txt`,
 `requirements/*.txt`) is discovered by name, and its `-r` / `-c` includes are
@@ -141,6 +141,16 @@ _INCLUDE_TARGET_LIMIT = 10_000
 _INCLUDE_RECORD_LIMIT = 100
 
 
+# Bundler writes `gems.locked` for a `gems.rb` and `<gemfile>.lock` otherwise:
+# next_rails `Gemfile.next.lock`, Shopify bootboot `Gemfile_next.lock`,
+# bundler-multilock `Gemfile.<variant>.lock`, `Gemfile-<variant>.lock`, Appraisal
+# `gemfiles/<name>.gemfile.lock`. A `BUNDLE_LOCKFILE` / `lockfile` path of any
+# other name is not discovered.
+# Bounds are the 255-byte file-name limit (bounded quantifiers: ReDoS invariant).
+_BUNDLER_LOCKFILE_NAME_RE = re.compile(r"gems\.locked|Gemfile[._-][\w.-]{1,255}\.lock")
+_APPRAISAL_LOCKFILE_NAME_RE = re.compile(r"[\w-][\w.-]{0,255}\.gemfile\.lock")
+
+
 def _is_requirements_name(parent_name: str | None, name: str) -> bool:
     """True for a pip requirements-family file; `parent_name` is None at the root."""
     if _REQUIREMENTS_NAME_RE.fullmatch(name):
@@ -151,15 +161,20 @@ def _is_requirements_name(parent_name: str | None, name: str) -> bool:
 def _lockfile_kind(path: Path, root: Path | None = None) -> str | None:
     """The format a discovered file is read as, or None when it is not scanned.
 
-    Every requirements-family member is `requirements.txt`. `root` (the scan
-    root) keeps a clone named `requirements` from making its own top-level
-    `*.txt` files pip inputs.
+    Every requirements-family member is `requirements.txt`, and every Bundler
+    lockfile is `Gemfile.lock`. `root` (the scan root) keeps a clone named
+    `requirements` or `gemfiles` from giving its own top-level files that role.
     """
     if path.name in _LOCKFILE_NAMES and path.name != "requirements.txt":
         return path.name
     parent_name = None if root is not None and path.parent == root else path.parent.name
     if _is_requirements_name(parent_name, path.name):
         return "requirements.txt"
+    if _BUNDLER_LOCKFILE_NAME_RE.fullmatch(path.name) or (
+        parent_name == "gemfiles"
+        and _APPRAISAL_LOCKFILE_NAME_RE.fullmatch(path.name)
+    ):
+        return "Gemfile.lock"
     return None
 
 _LOCKFILE_POLICY_ECOSYSTEMS = {
@@ -271,9 +286,15 @@ _BUN_RESOLUTION_ROOT = 1
 _BUN_LOCAL_RESOLUTIONS = frozenset({1, 4, 64, 72})
 _BUN_DEPENDENCY_PEER = 1 << 4
 _YAML_LINE_BREAK_RE = re.compile(r"\r\n|\r|\n")
+# `[[package]]`, or the v1 `[root]` table Cargo still reads as a package.
 _CARGO_PACKAGE_HEADER_RE = re.compile(
-    r"^[ \t]*\[\[[ \t]*package[ \t]*\]\][ \t]*(?:#.*)?$"
+    r"^[ \t]*(?:\[\[[ \t]*package[ \t]*\]\]|\[[ \t]*root[ \t]*\])[ \t]*(?:#.*)?$"
 )
+# Every table Cargo's lockfile schema has (`[[package]]` and `[root]` are
+# package headers, matched before this set is consulted).
+_CARGO_LOCK_HEADERS = frozenset({"[metadata]", "[patch]", "[[patch.unused]]"})
+# The only key Cargo writes before the first table header.
+_CARGO_PREAMBLE_LINE_RE = re.compile(r"[ \t]*(?:#.*|version[ \t]*=[ \t]*[0-9]+[ \t]*(?:#.*)?)?")
 _CARGO_TABLE_HEADER_RE = re.compile(
     r"^[ \t]*(?:"
     r"\[[ \t]*[A-Za-z0-9_-]+(?:[ \t]*\.[ \t]*[A-Za-z0-9_-]+)*[ \t]*\]"
@@ -281,9 +302,12 @@ _CARGO_TABLE_HEADER_RE = re.compile(
     r")[ \t]*(?:#.*)?$"
 )
 _CARGO_IDENTITY_ASSIGNMENT_RE = re.compile(
-    r"^[ \t]*(name|version)[ \t]*=[ \t]*(?:\"([^\"\\]*)\"|'([^']*)')"
+    r"^[ \t]*(name|version|source)[ \t]*=[ \t]*(?:\"([^\"\\]*)\"|'([^']*)')"
     r"[ \t]*(?:#.*)?$"
 )
+# A registry release; any other source (git) records the version its own
+# Cargo.toml declares, not a published release.
+_CARGO_REGISTRY_SOURCE_PREFIXES = ("registry+", "sparse+")
 _CARGO_QUOTED_KEY_RE = re.compile(
     r'''^(?:"[^"\n]*"|'[^'\n]*')[ \t]*='''
 )
@@ -2089,7 +2113,8 @@ def _extract_cargo_lock_version_info(
         return LockfilePackageVersions(mixed_or_untrusted=True)
     if _CARGO_INVALID_LINE_BREAK_RE.search(text):
         return LockfilePackageVersions(mixed_or_untrusted=True)
-    lines = text.replace("\r\n", "\n").split("\n")
+    # Cargo's TOML reader skips one leading byte-order mark.
+    lines = text.removeprefix("\ufeff").replace("\r\n", "\n").split("\n")
     versions: set[str] = set()
     untrusted = False
     blocks: list[list[str]] = []
@@ -2111,11 +2136,10 @@ def _extract_cargo_lock_version_info(
         blocks.append(current)
 
     for block in blocks:
-        names: list[str] = []
-        version_values: list[str] = []
+        fields: dict[str, list[str]] = {"name": [], "version": [], "source": []}
         invalid_identity = False
         for line in block:
-            if re.match(r"^[ \t]*(?:name|version)[ \t]*=", line) is None:
+            if re.match(r"^[ \t]*(?:name|version|source)[ \t]*=", line) is None:
                 continue
             match = _CARGO_IDENTITY_ASSIGNMENT_RE.fullmatch(line)
             if match is None:
@@ -2124,7 +2148,10 @@ def _extract_cargo_lock_version_info(
             key, double, single = match.groups()
             value = double if double is not None else single
             assert value is not None
-            (names if key == "name" else version_values).append(value)
+            fields[key].append(value)
+        names, version_values, sources = (
+            fields["name"], fields["version"], fields["source"]
+        )
         if package not in names:
             continue
         for version in version_values:
@@ -2135,6 +2162,8 @@ def _extract_cargo_lock_version_info(
             or len(names) != 1
             or len(version_values) != 1
             or not _is_exact_registry_version(version_values[0], "crates.io")
+            or len(sources) > 1
+            or (sources and not sources[0].startswith(_CARGO_REGISTRY_SOURCE_PREFIXES))
         ):
             untrusted = True
     return LockfilePackageVersions(
@@ -3995,11 +4024,24 @@ def _has_unsupported_identity_encoding(lockfile_name: str, text: str) -> bool:
     if _CARGO_INVALID_LINE_BREAK_RE.search(text):
         return True
     in_package = False
-    for line in text.replace("\r\n", "\n").split("\n"):
+    preamble = True
+    for line in text.removeprefix("\ufeff").replace("\r\n", "\n").split("\n"):
+        loose = line.strip()
+        if not loose.startswith("#") and ('"""' in line or "'''" in line):
+            # Cargo never writes a multi-line string; one can hold a header
+            # line that ends a package block early for a line-based reader.
+            return True
         if _CARGO_PACKAGE_HEADER_RE.fullmatch(line):
             in_package = True
+            preamble = False
             continue
-        loose = line.strip()
+        if preamble and not loose.startswith("["):
+            if _CARGO_PREAMBLE_LINE_RE.fullmatch(line) is None:
+                # A top-level `package = [{...}]` / `root = {...}` is a
+                # package list no block-based reader sees.
+                return True
+            continue
+        preamble = False
         if loose.startswith("[") and _CARGO_TABLE_HEADER_RE.fullmatch(line) is None:
             # Only ASCII space/tab are TOML structural whitespace. A malformed
             # boundary must not terminate a package block and hide identities.
@@ -4009,6 +4051,10 @@ def _has_unsupported_identity_encoding(lockfile_name: str, text: str) -> bool:
             # can otherwise make following identity fields look like metadata.
             return True
         if _CARGO_TABLE_HEADER_RE.fullmatch(line):
+            if re.sub(r"[ \t]|#.*", "", line) not in _CARGO_LOCK_HEADERS:
+                # A value-shaped "header" (`[1]`, `[true]`) inside a
+                # multi-line array would end the block here; Cargo reads on.
+                return True
             in_package = False
             continue
         if (

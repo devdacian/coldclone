@@ -19,7 +19,7 @@ virtual machine, container, or sandbox), not a replacement for one.
   (npm / PyPI / cargo / Go / …) against a maintained indicator list. It reports
   trusted exact malicious-version evidence for npm-family (including Bun), Cargo,
   Python (`uv.lock`, `poetry.lock`, pip requirements-file pins), and RubyGems
-  (`Gemfile.lock`) lockfiles when available, while preserving package-wide hits for all-malicious
+  (Bundler) lockfiles when available, while preserving package-wide hits for all-malicious
   identities. Read-only; no install or execution. Its optional OSV fallback uses
   the network by default and can be disabled with `--offline`.
 - **`coldclone.sh`** — orchestrates a hardened clone (symlinks off, LFS filters
@@ -54,7 +54,12 @@ registry, as in `registry.npmmirror.com/debug/4.3.4`; a lockfile that starts wit
 first `\n---\n` into the env lockfile and the main lockfile, each verified on
 its own, with `configDependencies` / `packageManagerDependencies` importer
 entries checked like other dependencies), Bun (`bun.lock` text and the binary `bun.lockb`, formats 2 and 3), and
-Cargo. npm-family package managers download a recorded tarball URL verbatim
+Cargo (a `[[package]]` version is trusted only with a `registry+` / `sparse+`
+source or none, which Cargo writes for the project's own workspace and path crates; a git
+source keeps the hit, because its version comes from the checkout's own `Cargo.toml`, not a
+published release. Like any lockfile record that no longer matches its manifest, a no-source
+record naming no workspace or path crate is dropped by a non-`--locked` Cargo build, which
+resolves that crate again if the manifest still needs it). npm-family package managers download a recorded tarball URL verbatim
 (package-lock and Yarn Classic `resolved`, pnpm `resolution.tarball`, Bun's
 tarball field), and a hand-edited lockfile can forge the matching `integrity`
 too. So a version is only trusted when that URL is exactly the
@@ -127,8 +132,17 @@ include naming a directory is a non-gating `NOTE`. Clearing is per file: a bare
 version. On a case-insensitive checkout (macOS), two committed paths that differ
 only in case collapse into one, which no scan of the checked-out tree can see.
 
-RubyGems exact extraction (`RubyGems`) reads `Gemfile.lock` in Bundler's released
-grammar (through 4.1). Only a spec row in a `GEM` source section is trusted. It is
+RubyGems exact extraction (`RubyGems`) reads Bundler lockfiles in Bundler's released
+grammar (through 4.1): `Gemfile.lock`, `gems.locked` (for a `gems.rb`), the
+second-gemfile names `Gemfile.<variant>.lock`, `Gemfile-<variant>.lock` and
+`Gemfile_<variant>.lock` (`<variant>`: letters, digits, `_`, `.` or `-`; next_rails `Gemfile.next.lock`, bundler-multilock,
+bootboot `Gemfile_next.lock`, `BUNDLE_GEMFILE=Gemfile-rails8.0`), and Appraisal's
+`gemfiles/<name>.gemfile.lock` (a `<name>` starting with `.` is skipped, which also skips
+macOS `._*` sidecar files). Discovery is by these file names only: Bundler
+names a lockfile after its gemfile (`<gemfile>.lock`), so a lockfile for a gemfile
+of any other name (`BUNDLE_GEMFILE`, `--gemfile`), or one placed by
+`BUNDLE_LOCKFILE`, `--lockfile` or a Gemfile `lockfile` directive, is discovered
+only when its file name matches one of these patterns. Only a spec row in a `GEM` source section is trusted. It is
 compared by Gem::Version equality (`1.1.3.0` is `1.1.3`), and the platform suffix
 is ignored (`1.1.3-x86_64-linux` is `1.1.3`). A target resolved from a `GIT`,
 `PATH`, or `PLUGIN SOURCE` section keeps the hit, as does an unknown section, a
@@ -139,7 +153,7 @@ metadata sections are not parsed. A gem named only in dependency
 rows, `DEPENDENCIES`, or `CHECKSUMS` clears, because the file records no resolved
 version for it (a later non-frozen `bundle install` may still resolve one).
 `bundler` itself cannot be version-scoped, since Bundler never lists itself as a
-spec, and `gems.locked` is not scanned.
+spec.
 
 `Pipfile.lock` has no exact extractor yet, so a version-scoped PyPI name there
 always halts. Both TOML lockfiles are parsed with `tomllib` (Python ≥ 3.11), and

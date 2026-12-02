@@ -1890,7 +1890,7 @@ def test_unverified_version_hit_is_reported_as_unverified(
     [
         "registry+https://github.com/rust-lang/crates.io-index",
         "sparse+https://index.crates.io/",
-        "git+https://evil.invalid/logtrace",
+        "registry+https://my-registry.invalid/index",
         None,
     ],
 )
@@ -1922,14 +1922,11 @@ def test_cargo_source_metadata_does_not_hide_exact_version(
     "extra,verification",
     [
         ('version = "1.2.3"\n', "name-only"),
-        (
-            'source = "sparse+https://index.crates.io/"\n',
-            "ioc-list-version-match",
-        ),
+        ('source = "sparse+https://index.crates.io/"\n', "name-only"),
         ('name = "logtrace"\n', "name-only"),
     ],
 )
-def test_cargo_duplicate_identity_is_ambiguous_but_source_is_metadata(
+def test_cargo_duplicate_identity_is_ambiguous(
     tmp_path: Path, extra: str, verification: str
 ) -> None:
     repo = tmp_path / "repo"
@@ -1948,6 +1945,141 @@ def test_cargo_duplicate_identity_is_ambiguous_but_source_is_metadata(
         "VERSION: crates.io | logtrace | 1.2.3",
     )
     assert _scan_hits(repo, policy)[0].verification == verification
+
+
+@pytest.mark.parametrize("version", ["1.2.3", "1.0.0"])
+@pytest.mark.parametrize(
+    "source_line",
+    [
+        'source = "git+https://github.com/acme/logtrace?rev=0123abc#0123abc"\n',
+        "source = 'git+https://github.com/acme/logtrace#0123abc'\n",
+        'source = "path+file:///work/logtrace"\n',
+        'source = "registry+https://github.com/rust-lang/crates.io-index" "x"\n',
+    ],
+)
+def test_cargo_non_registry_source_keeps_the_hit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, version: str,
+    source_line: str,
+) -> None:
+    # A git checkout's version comes from its own Cargo.toml, not a release:
+    # even a clean-looking version cannot clear the listed name.
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "Cargo.lock").write_text(
+        "version = 4\n\n[[package]]\n"
+        'name = "logtrace"\n'
+        f'version = "{version}"\n'
+        + source_line,
+        encoding="utf-8",
+    )
+    policy = _policy(
+        tmp_path / "ioc.txt",
+        "logtrace",
+        "VERSION: crates.io | logtrace | 1.2.3",
+    )
+    hits = _scan_hits(repo, policy)
+    assert len(hits) == 1
+    assert hits[0].verification == "name-only"
+    assert _run_main(monkeypatch, repo, policy, "--offline") == 2
+    assert _UNVERIFIED_LINE in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("hidden", "expected"),
+    [
+        ('note = """\n[metadata]\n"""\n', 3),
+        ("note = '''\n[[package]]\n'''\n", 3),
+        # Two `source` lines are already ambiguous: the hit itself halts.
+        ('source = """registry+https://github.com/rust-lang/crates.io-index"""\n', 2),
+    ],
+)
+def test_cargo_multiline_string_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hidden: str, expected: int
+) -> None:
+    # A header line inside a multi-line string would end the block early for
+    # a line reader and hide the git `source` after it; Cargo writes none.
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "Cargo.lock").write_text(
+        'version = 4\n\n[[package]]\nname = "logtrace"\nversion = "1.0.0"\n'
+        + hidden
+        + 'source = "git+https://github.com/acme/logtrace?branch=main#0123abc"\n',
+        encoding="utf-8",
+    )
+    policy = _policy(
+        tmp_path / "ioc.txt",
+        "logtrace",
+        "VERSION: crates.io | logtrace | 1.2.3",
+    )
+    assert _run_main(monkeypatch, repo, policy, "--offline") == expected
+
+
+@pytest.mark.parametrize(
+    ("lockfile", "expected"),
+    [
+        # A top-level inline package list: Cargo reads it, no block reader does.
+        ('version = 3\npackage = [{ name = "logtrace", version = "1.2.3",'
+         ' source = "registry+https://github.com/rust-lang/crates.io-index" }]\n', 3),
+        ('root = { name = "logtrace", version = "1.2.3" }\n', 3),
+        # The v1 `[root]` table is a package record: read like `[[package]]`.
+        ('[root]\nname = "logtrace"\nversion = "1.2.3"\n', 2),
+        ('[root]\nname = "logtrace"\nversion = "1.0.0"\n', 0),
+        # A value-shaped header inside a multi-line array: Cargo reads on.
+        ('version = 4\n\n[[package]]\nversion = "1.2.3"\njunk = [\n[1]\n]\n'
+         'name = "logtrace"\n'
+         'source = "registry+https://github.com/rust-lang/crates.io-index"\n', 3),
+        ('version = 4\n\n[[package]]\nname = "logtrace"\nversion = "1.0.0"\n'
+         'junk = [\n  [ true ] # x\n]\nsource = "git+https://github.com/acme/logtrace#0123abc"\n', 3),
+        ('version = 3\n\n[[package]]\nname = "logtrace"\nversion = "1.0.0"\n'
+         'source = "registry+https://github.com/rust-lang/crates.io-index"\n\n'
+         '[metadata]\n\n[ patch ]\n\n[[patch.unused]]\nname = "x"\nversion = "0.1.0"\n', 0),
+        # Cargo skips one leading byte-order mark.
+        ('\ufeff# This file is automatically @generated by Cargo.\nversion = 4\n\n'
+         '[[package]]\nname = "logtrace"\nversion = "1.0.0"\n'
+         'source = "registry+https://github.com/rust-lang/crates.io-index"\n', 0),
+        ('\ufeff[[package]]\nname = "logtrace"\nversion = "1.2.3"\n'
+         'source = "registry+https://github.com/rust-lang/crates.io-index"\n', 2),
+        ('\ufeff[[package]]\nname = "logtrace"\nversion = "1.0.0"\n'
+         'source = "git+https://github.com/acme/logtrace#0123abc"\n', 2),
+        # Header comments may say anything, even a multi-line delimiter.
+        ('# keep """ and \'\'\' here\n# It is not intended for manual editing.\n'
+         'version = 4\n\n[[package]]\nname = "logtrace"\nversion = "1.0.0"\n'
+         'source = "registry+https://github.com/rust-lang/crates.io-index"\n', 0),
+    ],
+)
+def test_cargo_package_records_outside_package_tables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lockfile: str, expected: int
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "Cargo.lock").write_text(lockfile, encoding="utf-8")
+    policy = _policy(
+        tmp_path / "ioc.txt",
+        "logtrace",
+        "VERSION: crates.io | logtrace | 1.2.3",
+    )
+    assert _run_main(monkeypatch, repo, policy, "--offline") == expected
+
+
+def test_cargo_git_namesake_beside_clean_registry_release_keeps_the_hit(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "Cargo.lock").write_text(
+        "version = 3\n\n"
+        '[[package]]\nname = "logtrace"\nversion = "1.0.0"\n'
+        'source = "registry+https://github.com/rust-lang/crates.io-index"\n\n'
+        '[[package]]\nname = "logtrace"\nversion = "1.0.1"\n'
+        'source = "git+https://github.com/acme/logtrace?branch=main#0123abc"\n',
+        encoding="utf-8",
+    )
+    policy = _policy(
+        tmp_path / "ioc.txt",
+        "logtrace",
+        "VERSION: crates.io | logtrace | 1.2.3",
+    )
+    assert _scan_hits(repo, policy)[0].verification == "name-only"
 
 
 def test_cargo_literal_string_identity_supports_exact_version(tmp_path: Path) -> None:
@@ -6150,6 +6282,68 @@ def test_gemfile_lock_path_only_read_keeps_line_endings(tmp_path: Path) -> None:
     assert ioc_scan._extract_lockfile_version_info(
         lockfile, "Dendreo"
     ) == ioc_scan.LockfilePackageVersions(versions=("1.1.2",))
+
+
+_BUNDLER_LOCKFILE_PATHS = (
+    "gems.locked",
+    "sub/gems.locked",
+    "Gemfile.next.lock",
+    "Gemfile_next.lock",
+    "Gemfile.rails-7.0.lock",
+    "Gemfile-rails8.0.lock",
+    "gemfiles/rails_7.1.gemfile.lock",
+    "gemfiles/_rails_edge.gemfile.lock",  # Appraisal turns a leading `-` into `_`
+    "Gemfile." + "v" * 200 + ".lock",
+)
+
+
+@pytest.mark.parametrize("relative", _BUNDLER_LOCKFILE_PATHS)
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        (_gem_lock("    Dendreo (1.1.3)"), 2),
+        (_gem_lock("    Dendreo (1.1.2)"), 0),
+        ("GIT\n  remote: https://example.invalid/d.git\n  revision: abc\n  specs:\n"
+         "    Dendreo (1.1.2)\n\n" + _gem_lock("    rails (7.1.0)"), 2),
+    ],
+)
+def test_every_bundler_lockfile_name_is_read_as_gemfile_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative: str, content: str,
+    expected: int,
+) -> None:
+    (tmp_path / "repo" / relative).parent.mkdir(parents=True, exist_ok=True)
+    assert _pypi_scan(tmp_path, monkeypatch, relative, content, *_GEM_POLICY) == expected
+
+
+def test_bundler_lockfile_name_matches_a_package_wide_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    content = _gem_lock("    Dendreo (1.1.2)")
+    assert _pypi_scan(tmp_path, monkeypatch, "gems.locked", content, "Dendreo") == 2
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        "gemfiles/._rails_7.gemfile.lock",  # AppleDouble metadata
+        "rails_7.gemfile.lock",  # outside a gemfiles/ directory
+        "Gemfile..lock",
+        "gems.locked.bak",
+    ],
+)
+def test_other_lock_names_are_not_bundler_lockfiles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative: str
+) -> None:
+    (tmp_path / "repo" / relative).parent.mkdir(parents=True, exist_ok=True)
+    content = _gem_lock("    Dendreo (1.1.3)")
+    assert _pypi_scan(tmp_path, monkeypatch, relative, content, *_GEM_POLICY) == 0
+
+
+def test_scan_root_named_gemfiles_is_not_an_appraisal_directory(tmp_path: Path) -> None:
+    root = tmp_path / "gemfiles"
+    root.mkdir()
+    assert ioc_scan._lockfile_kind(root / "rails.gemfile.lock", root) is None
+    assert ioc_scan._lockfile_kind(root / "x" / "gems.locked", root) == "Gemfile.lock"
 
 
 def test_gemfile_lock_clears_per_file(tmp_path: Path) -> None:
