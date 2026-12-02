@@ -90,8 +90,10 @@ In Yarn Classic, an exact selector such as `keyv@6.0.0` paired with a
 `4.5.4` record is unverified. The check includes grouped selectors and npm
 aliases. Direct `^x.y.z` and `~x.y.z` selectors with stable numeric bounds also
 have to admit the recorded release. For example, `^6.0.0` paired with `4.5.4`
-is unverified. A manifest's `resolutions` override can intentionally produce
-this mismatch. The scanner still reports the lock record as unverified.
+is unverified. When selector conflicts alone prevent verification, the report
+names the first conflicting selector and its locked release. For an npm alias,
+it identifies the target package. Check the manifest's `resolutions` field for
+an override that could explain the mismatch.
 This comparison covers up to 15 digits per numeric component.
 Alias ranges, other range forms and tags use the recorded release and tarball.
 

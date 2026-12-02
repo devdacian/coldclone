@@ -867,6 +867,38 @@ def test_yarn_classic_selector_agrees_with_release(tmp_path, name, header, locke
     assert [hit.version_unverified for hit in _scan_hits(repo, policy)] == ([True] if unverified else [])
 
 
+@pytest.mark.parametrize(("header", "conflict"), [
+    ("keyv@^5.0.0, keyv@^6.0.0, keyv@~7.1.0", "keyv@^6.0.0"),
+    ('"local@npm:keyv@=' + "\u00a0" * 256 + 'v6.0.0"', "alias target keyv@=v6.0.0"),
+])
+def test_yarn_classic_reports_first_conflict(tmp_path, monkeypatch, capsys, header, conflict):
+    repo = _write_repo(tmp_path, "yarn.lock", (
+        f'{header}:\n  version "5.2.0"\n'
+        '  resolved "https://registry.yarnpkg.com/keyv/-/keyv-5.2.0.tgz"\n'
+    ))
+    assert _run_main(monkeypatch, repo, _keyv_policy(tmp_path), "--offline") == 2
+    reasons = [line.strip() for line in capsys.readouterr().err.splitlines()
+               if "VERSION UNVERIFIED:" in line]
+    assert reasons == [f"VERSION UNVERIFIED: {conflict} conflicts with locked release 5.2.0. "
+                       "Check package.json for a resolutions override. Listed npm releases: 6.0.0"]
+
+
+@pytest.mark.parametrize("bad_tarball_first", [False, True])
+def test_yarn_classic_untrusted_tarball_keeps_generic_reason(tmp_path, bad_tarball_first):
+    bad_tarball = (
+        'keyv@^6.0.0:\n  version "5.2.0"\n'
+        '  resolved "https://registry.yarnpkg.com/keyv/-/keyv-4.5.4.tgz"\n'
+    )
+    conflict = (
+        'keyv@^7.0.0:\n  version "5.2.0"\n'
+        '  resolved "https://registry.yarnpkg.com/keyv/-/keyv-5.2.0.tgz"\n'
+    )
+    blocks = (bad_tarball, conflict) if bad_tarball_first else (conflict, bad_tarball)
+    repo = _write_repo(tmp_path, "yarn.lock", "\n".join(blocks))
+    hit, = _scan_hits(repo, _keyv_policy(tmp_path))
+    assert hit.version_unverified and not hit.diagnostic
+
+
 @pytest.mark.parametrize("selector", ["7.0.0", "^7.0.0"])
 def test_yarn_classic_stale_record_preserves_independent_match(tmp_path, selector):
     repo = _write_repo(tmp_path, "yarn.lock", (

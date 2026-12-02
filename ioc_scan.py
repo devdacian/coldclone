@@ -1263,7 +1263,8 @@ def _extract_yarn_classic_version_info(
     lines: list[str], package: str
 ) -> LockfilePackageVersions:
     versions: set[str] = set()
-    untrusted = False
+    other_untrusted = False
+    diagnostic = ""
     for header, body in _yarn_top_level_blocks(lines):
         descriptors = header.split(",")
         # An alias descriptor (`local@npm:target@range`) installs `target`;
@@ -1281,12 +1282,12 @@ def _extract_yarn_classic_version_info(
             # Yarn fetches `resolved` verbatim: another identity whose tarball
             # names the package is a renamed install, not unrelated metadata.
             if _yarn_fetches_package(header, body, package):
-                untrusted = True
+                other_untrusted = True
             continue
 
         populated = [line for line in body if line.strip()]
         if not populated:
-            untrusted = True
+            other_untrusted = True
             continue
         direct_indent = min(
             len(line) - len(line.lstrip(" ")) for line in populated
@@ -1314,26 +1315,35 @@ def _extract_yarn_classic_version_info(
         ) > len(resolved_values):
             # A remote source in a field of this block other than the one
             # recognized `resolved` (nested dependency specs may be git URLs).
-            untrusted = True
+            other_untrusted = True
             continue
         if len(version_values) != 1 or len(resolved_values) != 1:
-            untrusted = True
+            other_untrusted = True
             continue
         version = version_values[0]
         resolved = resolved_values[0]
         if (
             any(_has_fetch_marker(part) or "@file:" in part for part in descriptors)
             or not _is_exact_registry_version(version)
-            or any(_yarn_classic_selector_conflicts(selector, version, alias)
-                   for selector, alias in selectors)
             or resolved is None
             or not _yarn_classic_resolved_matches(resolved, package, version)
         ):
-            untrusted = True
+            other_untrusted = True
+            continue
+        for selector, alias in selectors:
+            if _yarn_classic_selector_conflicts(selector, version, alias):
+                if not diagnostic:
+                    # An exact pin can contain whitespace between '=' and the version.
+                    pin = "".join(selector.split())
+                    target = "alias target " if alias else ""
+                    diagnostic = (f"{target}{package}@{pin} conflicts with locked release {version}. "
+                                  "Check package.json for a resolutions override")
+                break
         else:
             versions.add(version)
     return LockfilePackageVersions(
-        versions=tuple(sorted(versions)), mixed_or_untrusted=untrusted
+        versions=tuple(sorted(versions)), mixed_or_untrusted=other_untrusted or bool(diagnostic),
+        diagnostic="" if other_untrusted else diagnostic,
     )
 
 
@@ -5824,7 +5834,7 @@ def main() -> int:
                     )
                 if hit.version_unverified:
                     listed = ", ".join(v for v, _ in hit.version_evidence[hit.ecosystem])
-                    reason = hit.diagnostic or "could not verify the recorded release"
+                    reason = _display_safe(hit.diagnostic) or "could not verify the recorded release"
                     print(f"       VERSION UNVERIFIED: {reason}. Listed {hit.ecosystem} "
                           f"releases: {listed}", file=sys.stderr)
         return 2
