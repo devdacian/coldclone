@@ -267,13 +267,44 @@ def test_canonical_policy_has_pinned_version_and_complete_set_shape() -> None:
         ("npm", "posthog-node", "5.13.3"),
         ("npm", "@solana/web3.js", "1.95.6"),
         ("PyPI", "ultralytics", "8.3.41"),
+        # 2026-12-02 narrowing of package-wide compromised legitimate packages
+        # and the screened Socket tracker backlog.
+        ("npm", "@asyncapi/specs", "6.11.2-alpha.1"),
+        ("npm", "bigmathlib", "1.0.1"),
+        ("PyPI", "rlask", "3.1.3"),
+        ("npm", "ventrix-kit", "1.5.2"),
+        ("npm", "github-archiver", "1.5.7"),
+        ("PyPI", "mistralai", "2.4.6"),
+        ("npm", "intercom-client", "7.0.5"),
+        ("RubyGems", "ki8n", "1.0.0"),
+        ("npm", "weavedb-base", "0.45.3"),
     }
-    assert len(actual) == 7575
+    assert len(actual) == 8997
     # GHSA withdrew this advisory as a false positive; a backfill must not re-add it.
     assert ("npm", "react-hook-form", "7.73.0") not in actual
+    # Same files as the clean 0.45.2 but for the manifest version; OSV lists it anyway.
+    assert ("npm", "weavedb-base", "0.45.4") not in actual
     assert expected_sentinels <= actual
-    assert len(iocs) == 13514
-    assert sum(bool(entry.version_evidence) for entry in iocs.values()) == 2830
+    assert len(iocs) == 19972
+    assert sum(bool(entry.version_evidence) for entry in iocs.values()) == 4139
+    # Narrowed: the plain entry stays, its npm VERSION records scope it there.
+    assert set(iocs["@asyncapi/specs"].version_evidence) == {"npm"}
+    assert iocs["@asyncapi/specs"].scope is None
+    # Re-infected with no clean release since: kept package-wide.
+    assert not iocs["html-to-gutenberg"].version_evidence
+    # A name that is also a live Packagist path component stays ecosystem-scoped.
+    assert iocs["query-logger"].scope == frozenset({"npm"})
+    assert iocs["arakne"].scope == frozenset({"RubyGems"})
+    # ... and so does one that is a GitHub owner / repository of a Go module.
+    assert iocs["stackus"].scope == frozenset({"npm"})
+    # ... or the repository name of a popular GitHub repo (tarball / git URLs split).
+    assert iocs["tailwindcss-forms"].scope == frozenset({"npm"})
+    # A short alphanumeric backlog name is never plain (base64 hash fragments).
+    assert iocs["ki8n"].scope == frozenset({"RubyGems"})
+    assert "big-tss" in iocs and not iocs["big-tss"].version_evidence
+    # Compromised legitimate Go / Packagist projects are held, not listed.
+    assert "github.com/qtumproject/janus" not in iocs
+    assert "laravel-lang/lang" not in iocs
     assert iocs["litellm"].scope == frozenset({"PyPI"})
     assert iocs["tensorlake"].scope == frozenset({"npm"})
     assert iocs["axios"].scope == frozenset({"npm"})
