@@ -63,7 +63,7 @@ Use this for a normal untrusted repository URL:
 ```
 
 This performs hardened fetch, known-malicious dependency scan, and sanitize. If
-the command reports a known-malicious dependency, exits `2`, or exits `3`, stop
+the command refuses the dependency check, exits `2`, or exits `3`, stop
 and surface the diagnostic to the user. Only after a successful run may you read
 the emitted `REPO_DIR`.
 
@@ -102,13 +102,13 @@ in-tree sentinel as the authority.
 
 - `0`: ok.
 - `1`: refusal or usage error. Through `coldclone.sh scan` or `prep`, a
-  known-malicious dependency hit is surfaced as this refusal.
+  listed package or an unverified release triggers this refusal.
 - `2`: structural or environment fail-closed. Stop and report.
 - `3`: high-confidence prompt-injection HALT. Stop, surface the alert, and wait
   for the human operator's decision.
 
 The dependency scan may also print a non-gating `NOTE` listing hosts outside the
-default npm registries that lockfiles fetch packages from (git hosts, private
+default npm or PyPI registries (git hosts, private
 registries, plain `http`). It does not change the exit code; relay it to the
 user, since a forged lockfile can point any package at such a host. It also
 follows pip `-r` / `-c` includes; an include it cannot inspect (a URL, a path

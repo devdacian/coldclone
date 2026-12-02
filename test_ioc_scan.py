@@ -279,14 +279,14 @@ def test_canonical_policy_has_pinned_version_and_complete_set_shape() -> None:
         ("RubyGems", "ki8n", "1.0.0"),
         ("npm", "weavedb-base", "0.45.3"),
     }
-    assert len(actual) == 8997
+    assert len(actual) == 9081
     # GHSA withdrew this advisory as a false positive; a backfill must not re-add it.
     assert ("npm", "react-hook-form", "7.73.0") not in actual
     # Same files as the clean 0.45.2 but for the manifest version; OSV lists it anyway.
     assert ("npm", "weavedb-base", "0.45.4") not in actual
     assert expected_sentinels <= actual
-    assert len(iocs) == 19972
-    assert sum(bool(entry.version_evidence) for entry in iocs.values()) == 4139
+    assert len(iocs) == 20020
+    assert sum(bool(entry.version_evidence) for entry in iocs.values()) == 4208
     # Narrowed: the plain entry stays, its npm VERSION records scope it there.
     assert set(iocs["@asyncapi/specs"].version_evidence) == {"npm"}
     assert iocs["@asyncapi/specs"].scope is None
@@ -302,8 +302,10 @@ def test_canonical_policy_has_pinned_version_and_complete_set_shape() -> None:
     # A short alphanumeric backlog name is never plain (base64 hash fragments).
     assert iocs["ki8n"].scope == frozenset({"RubyGems"})
     assert "big-tss" in iocs and not iocs["big-tss"].version_evidence
-    # Compromised legitimate Go / Packagist projects are held, not listed.
-    assert "github.com/qtumproject/janus" not in iocs
+    # Stable Go releases are scoped; restored Composer tags remain held.
+    assert iocs["github.com/qtumproject/janus"].scope == frozenset({"Go"})
+    assert "Go" in iocs["github.com/lambda-platform/lambda"].version_evidence
+    assert "Go" in iocs["github.com/barsu5489/commerce"].version_evidence
     assert "laravel-lang/lang" not in iocs
     assert iocs["litellm"].scope == frozenset({"PyPI"})
     assert iocs["tensorlake"].scope == frozenset({"npm"})
@@ -357,20 +359,81 @@ def test_policy_ecosystem_and_extractor_maps_have_bidirectional_parity() -> None
         ioc_scan._LOCKFILE_POLICY_ECOSYSTEMS
     )
     assert ioc_scan._IOC_VERSION_ECOSYSTEMS == frozenset(
-        {"npm", "crates.io", "PyPI", "RubyGems"}
+        {"npm", "crates.io", "PyPI", "RubyGems", "Go", "Packagist"}
     )
     assert {
         ioc_scan._LOCKFILE_POLICY_ECOSYSTEMS[name]
         for name in ioc_scan._LOCKFILE_VERSION_EXTRACTORS
     } == ioc_scan._IOC_VERSION_ECOSYSTEMS
-    # Scoped entries see every lockfile of their ecosystem, extractor or not.
-    scope = ioc_scan._LOCKFILE_SCOPE_ECOSYSTEMS
-    assert set(ioc_scan._LOCKFILE_POLICY_ECOSYSTEMS.items()) <= set(scope.items())
-    assert {name for name, eco in scope.items() if eco == "PyPI"} == set(
-        ioc_scan._PYPI_LOCKFILES
-    )
+    scope = ioc_scan._LOCKFILE_POLICY_ECOSYSTEMS
     assert scope["Gemfile.lock"] == "RubyGems"
-    assert not {"go.sum", "composer.lock"} & set(scope)
+    assert scope["go.sum"] == "Go"
+    assert scope["composer.lock"] == "Packagist"
+
+
+@pytest.mark.parametrize("record", [
+    "VERSION: Go | Example.com/Foo | v1.2.3",
+    "VERSION: Go | example.com/foo | 1.2.3",
+    "VERSION: Go | example.com/foo | v1.2.3+other",
+    "VERSION: Packagist | bad | 1.2.3",
+    "VERSION: Packagist | a/B | 1.2.3",
+    "VERSION: Packagist | a/b | dev-main",
+])
+def test_invalid_go_or_composer_policy(tmp_path, record):
+    with pytest.raises(ioc_scan.IocListError, match="invalid VERSION"):
+        ioc_scan.load_ioc_list(_policy(tmp_path / "ioc.txt", record))
+
+
+def test_go_sum_full_module_and_manifest_versions(tmp_path):
+    module = "example.com/~Owner/node_modules/Project"
+    version = "v0.0.0-20260503100027-79bdb26ca95d"
+    policy = _policy(tmp_path / "ioc.txt", f"VERSION: Go | {module} | {version}")
+    lock = tmp_path / "go.sum"
+    checksum = "h1:" + "A" * 43 + "="
+    lock.write_text(f"{module.lower()} {version} {checksum}\n{module} v0.1.0 {checksum}\n")
+    assert not _scan_hits(tmp_path, policy)
+    with lock.open("a") as stream:
+        stream.write(f"{module} {version}/go.mod {checksum}\n")
+    assert [hit.versions for hit in _scan_hits(tmp_path, policy)] == [(version,)]
+    lock.write_text(f"{module} v0.1.0 invalid-digest\n")
+    assert _scan_hits(tmp_path, policy)[0].version_unverified
+
+
+def test_composer_tag_sources_and_unverified_refs(tmp_path):
+    package = "vendor/project"
+    policy = _policy(tmp_path / "ioc.txt", f"VERSION: Packagist | {package} | 1.2.0")
+    lock = tmp_path / "composer.lock"
+
+    def scan(row):
+        lock.write_text(json.dumps({"packages": [], "packages-dev": [row]}))
+        return _scan_hits(tmp_path, policy)
+
+    def tagged(version):
+        return {
+            "name": "Vendor/Project", "version": version,
+            "source": {"type": "git", "url": "https://github.com/Vendor/Project.git",
+                       "reference": version},
+            "dist": {"type": "zip", "reference": version, "url":
+                     f"https://api.github.com/repos/Vendor/Project/zipball/{version}"},
+        }
+
+    assert not scan(tagged("v1.1.0"))
+    assert [hit.versions for hit in scan(tagged("v1.2.0.0"))] == [("1.2.0",)]
+    assert scan(dict(tagged("v1.2.0"), version_normalized="1.1.0.0"))[0].version_unverified
+    assert scan(dict(tagged("dev-main"), version="1.1"))[0].version_unverified
+    for field, key, value in (
+        ("dist", "url", "https://mirror.example/custom.zip"),
+        ("source", "reference", "a" * 40),
+        ("dist", "mirrors", [{"url": "https://mirror.example/custom.zip"}]),
+    ):
+        row = tagged("v1.2.0")
+        row[field][key] = value
+        assert scan(row)[0].version_unverified
+    # A different package sources the repository (only its URL names it).
+    assert scan({"name": "another/alias", "version": "1.0", "source": {
+        "url": "git@github.com:Vendor/Pro%6Aect.git"}})[0].version_unverified
+    assert not scan({"name": "another/pkg", "version": "1.0", "support": {
+        "source": "https://github.com/Vendor/Project"}})
 
 
 def test_trusted_package_lock_intersection_reports_exact_policy_evidence(
@@ -612,7 +675,7 @@ def test_huge_json_integer_falls_back_to_name_hit_and_wrapper_refuses(
         check=False,
     )
     assert cp.returncode == 1
-    assert "KNOWN-MALICIOUS dependency" in cp.stderr
+    assert "did not pass the dependency check" in cp.stderr
 
 
 @pytest.mark.parametrize("plain_only", [False, True])
@@ -867,7 +930,7 @@ def test_yarn_berry_numeric_metadata_generations_are_supported(
 
 @pytest.mark.parametrize("generation", ["11", "999"])
 def test_unknown_yarn_berry_metadata_generation_remains_name_hit(
-    tmp_path: Path, generation: str
+    tmp_path: Path, generation: str, monkeypatch, capsys
 ) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -884,6 +947,8 @@ def test_unknown_yarn_berry_metadata_generation_remains_name_hit(
     hits = _scan_hits(repo, policy)
     assert len(hits) == 1
     assert hits[0].verification == "name-only"
+    assert _run_main(monkeypatch, repo, policy, "--offline") == 2
+    assert f"unsupported Yarn Berry lockfile version {generation}" in capsys.readouterr().err
 
 
 _YARN_V10_REAL_SHAPE = (
@@ -1821,16 +1886,45 @@ def test_yaml_lockfile_splitlines_only_breaks_fail_closed(
     assert unreadable == [lockfile]
 
 
-_UNVERIFIED_LINE = (
-    "       VERSION UNVERIFIED: the locked release could not be checked against "
-    "the listed versions\n"
-)
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("kind, ecosystem, registry, other", [
+    ("Cargo.lock", "crates.io",
+     '[[package]]\nname = "example"\nversion = "1.2.3"\nsource = "registry+https://example.org/index"\n',
+     '[[package]]\nname = "example"\nversion = "9.9.9"\nsource = "git+https://example.org/repo"\n'),
+    ("Gemfile.lock", "RubyGems",
+     "GEM\n  remote: https://rubygems.org/\n  specs:\n    example (1.2.3)\n",
+     "GIT\n  remote: https://example.org/repo\n  specs:\n    example (9.9.9)\n"),
+])
+def test_registry_match_beside_git_namesake(tmp_path, reverse, kind, ecosystem, registry, other):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / kind).write_text(other + registry if reverse else registry + other)
+    policy = _policy(tmp_path / "policy", *(f"VERSION: {ecosystem} | example | {v}"
+                                             for v in ("1.2.3", "9.9.9")))
+    assert [hit.versions for hit in _scan_hits(repo, policy)] == [("1.2.3",)]
+
+
+def test_pypi_index_note_reports_only_the_host(tmp_path, monkeypatch, capsys):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "requirements.txt").write_text(
+        "--index-url https://pypi.org/simple\n"
+        "--extra-index-url https://worker:secret@mirror.example/private-index?token=hidden\n"
+    )
+    policy = _policy(tmp_path / "policy", "example")
+    assert _run_main(monkeypatch, repo, policy, "--offline") == 0
+    report = capsys.readouterr().err
+    assert "NOTE (non-gating)" in report and "mirror.example" in report
+    assert all(word not in report for word in ("secret", "worker", "private-index", "hidden", "pypi.org"))
+
+
+_UNVERIFIED_LINE = "       VERSION UNVERIFIED: could not verify the recorded release."
 
 
 def test_unverified_version_hit_is_reported_as_unverified(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """One banner for every hit; only the per-hit line marks an unverified one."""
+    """The banner distinguishes unknown releases from confirmed matches."""
     policy = _policy(
         tmp_path / "ioc.txt", "keyv", "VERSION: npm | keyv | 6.0.0"
     )
@@ -1846,7 +1940,8 @@ def test_unverified_version_hit_is_reported_as_unverified(
     (unverified / "pnpm-lock.yaml").write_text(unverified_lock, encoding="utf-8")
     assert _run_main(monkeypatch, unverified, policy) == 2
     err = capsys.readouterr().err
-    assert "MALICIOUS DEPENDENCY DETECTED" in err
+    assert "MALICIOUS DEPENDENCY DETECTED" not in err
+    assert "Listed npm releases: 6.0.0" in err
     assert _UNVERIFIED_LINE in err
 
     confirmed = tmp_path / "confirmed"
@@ -1891,7 +1986,8 @@ def test_unverified_version_hit_is_reported_as_unverified(
     )
     assert _run_main(monkeypatch, obfuscated, policy) == 2
     err = capsys.readouterr().err
-    assert "MALICIOUS DEPENDENCY DETECTED" in err
+    assert "MALICIOUS DEPENDENCY DETECTED" not in err
+    assert "Listed npm releases: 6.0.0" in err
     assert _UNVERIFIED_LINE in err
 
     # A gate-clean lockfile whose recorded tarball is the listed release under
@@ -1914,7 +2010,8 @@ def test_unverified_version_hit_is_reported_as_unverified(
     )
     assert _run_main(monkeypatch, tarball, policy) == 2
     err = capsys.readouterr().err
-    assert "MALICIOUS DEPENDENCY DETECTED" in err
+    assert "MALICIOUS DEPENDENCY DETECTED" not in err
+    assert "Listed npm releases: 6.0.0" in err
     assert _UNVERIFIED_LINE in err
 
 
@@ -3029,6 +3126,9 @@ def _bun_lockb_bytes(
             version = struct.pack("<III", major, minor, patch) + b"\0" * 4
         version += string(pre) + b"\0" * 8 + b"\0" * 16
         assert len(version) == version_size
+        if tag in (16, 32):
+            owner, repo = url.split("/", 1) if tag == 16 else ("", url)
+            url, version = owner, string(repo) + b"\0" * (version_size - 8)
         resolutions += bytes([tag]) + b"\0" * 7 + string(url) + version
     count = len(packages)
     table = (
@@ -5102,15 +5202,21 @@ def test_pep440_helpers_match_packaging_when_available() -> None:
         ("litellm==1.82.6 \\\n    --hash=sha256:abcd \\\n    --hash=sha256:ef01\n", 0),
         ("litellm==1.82.6\nlitellm==1.107.0 ; sys_platform == 'win32'\n", 2),
         ("litellm==1.82.6  # pinned\n", 0),
-        # Ranges, bare names and other non-pins cannot establish a release.
+        # A range admitting even one denied version is unverified.
+        ("litellm<1.82\n", 0),
+        ("litellm>=1.108 ; sys_platform == 'win32'\n", 0),
+        ("litellm!=1.82.7, !=1.107.0.0\n", 0),
+        ("litellm~=1.80.1\n", 0),
+        ("litellm==1.80.*\n", 0),
+        ("litellm>=2\nlitellm<=1.83\n", 2),
         ("litellm>=1.40\n", 2),
         ("litellm\n", 2),
         ("litellm~=1.82.6\n", 2),
         ("litellm!=1.82.7\n", 2),
         ("litellm===1.82.6\n", 2),
         ("litellm==1.82.*\n", 2),
-        ("litellm==1.82.6,<2\n", 2),
-        ("litellm (==1.82.6)\n", 2),
+        ("litellm==1.82.6,<2\n", 0),
+        ("litellm (==1.82.6)\n", 0),
         ("litellm==1.82.6+local\n", 2),
         ("litellm==${LITELLM_VERSION}\n", 2),
         ("litellm @ https://example.com/litellm-1.82.6.tar.gz\n", 2),
@@ -5157,6 +5263,95 @@ def test_requirements_txt_exact_pins(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str, expected: int
 ) -> None:
     assert _pypi_scan(tmp_path, monkeypatch, "requirements.txt", content) == expected
+
+
+@pytest.mark.parametrize(("content", "expected"), [
+    ('[project]\nname="evilpkg"\ndescription="litellm"\n', 0),
+    ('[project]\ndependencies=["requests[evilpkg]>=2; os_name == \'evilpkg\'"]', 0),
+    ('[project]\ndependencies=["LiteLLM<1.80"]', 0),
+    ('[project.optional-dependencies]\nlitellm=["requests"]', 0),
+    ('[project.optional-dependencies]\nhttp=["LiteLLM >=1.82"]', 2),
+    ('[build-system]\nrequires=["evilpkg"]', 2),
+    ('[dependency-groups]\nlint=[{include-group="http"}]\nhttp=["litellm==1.82.7"]', 2),
+    ('[tool.uv]\noverride-dependencies=["litellm==1.82.7"]', 2),
+    ('[tool.poetry.group.lint.dependencies]\nlitellm="1.82.7"', 2),
+    ('[tool.poetry.dependencies]\nlitellm={version="1.82.6"}', 0),
+    ('[tool.pdm.resolution.overrides]\nlitellm="==1.82.7"', 2),
+    ('[tool.pdm.dev-dependencies]\nhttp=["evilpkg"]', 2),
+    ('[project]\ndependencies=["litellm<1.80"]\n[tool.uv.sources]\n'
+     'litellm={git="https://example.org/org/project"}', 2),
+    ('[project]\ndependencies=["litellm<1.80"]\n[tool.uv.sources]\n'
+     'litellm={index="mirror", marker="sys_platform == \'linux\'"}', 0),
+    ('[tool.uv.sources]\nshim={url="https://example.org/litellm-1.82.7.tar.gz"}', 2),
+    ('[tool.ruff.lint]\nignore=["evilpkg"]', 0),
+    ('[project]\ndependencies="evilpkg"', 3),
+])
+def test_pyproject_dependency_fields(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str, expected: int
+) -> None:
+    assert _pypi_scan(
+        tmp_path, monkeypatch, "pyproject.toml", content, "evilpkg", *_PYPI_POLICY
+    ) == expected
+
+
+@pytest.mark.parametrize(("repo_name", "expected"), [("other", 0), ("evilpkg", 2)])
+def test_pylock_scans_vcs_location_without_revision_labels(tmp_path, monkeypatch, repo_name, expected):
+    content = f"""lock-version = "1.0"
+[[packages]]
+name = "shim"
+[packages.vcs]
+type = "git"
+url = "https://github.com/example/{repo_name}.git"
+commit-id = "1234567890"
+requested-revision = "evilpkg"
+"""
+    assert _pypi_scan(tmp_path, monkeypatch, "pylock.toml", content, "evilpkg") == expected
+
+
+def test_direct_reference_scans_name_and_url_only():
+    requirement = "requests[feature] @ https://mirror.example/requests-2.tar.gz ; os_name == 'other'"
+    assert ioc_scan._project_requirement_identity(requirement) == "requests @ https://mirror.example/requests-2.tar.gz"
+
+
+def test_pyproject_old_python_keeps_raw_checks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(ioc_scan, "tomllib", None)
+    assert _pypi_scan(tmp_path, monkeypatch, "pyproject.toml",
+                      '[project]\ndependencies=["litellm<1.82"]') == 2
+    assert _pypi_scan(tmp_path, monkeypatch, "pyproject.toml",
+                      r"""[tool.black]
+exclude = '\.git'
+""") == 0
+    assert _pypi_scan(tmp_path, monkeypatch, "pyproject.toml",
+                      r'[project]' + '\n' + r'dependencies=["\tlitellm"]') == 2
+
+
+@pytest.mark.parametrize("option", [
+    "--extra-index-url https://mirror.example/evilpkg/simple",
+    '--extra-index-url="https://mirror.example/evilpkg/simple"',
+    "-i https://mirror.example/evilpkg/simple",
+    "--pre --extra-index-url https://mirror.example/evilpkg/simple --trusted-host mirror.example",
+    "other==1.0 --extra-index-url https://mirror.example/evilpkg/simple",
+    "--find-links ./wheels --extra-index-url https://mirror.example/evilpkg/simple",
+    "--index-url https://mirror.example/evil\\\npkg/simple",
+])
+def test_pip_index_url_is_metadata(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, option: str):
+    assert _pypi_scan(tmp_path, monkeypatch, "requirements.txt", option + "\n", "evilpkg") == 0
+    assert _pypi_scan(tmp_path, monkeypatch, "requirements.txt",
+                      option + "\nevilpkg\n", "evilpkg") == 2
+
+
+def test_range_exclusion_sound_for_pep440_releases() -> None:
+    specifiers = pytest.importorskip("packaging.specifiers")
+    releases = ["1", "1.0.0.1", "1.0a2", "1.0rc1", "1.0.post1", "1.0.dev3", "1!0.1"]
+    for operator in ("<", "<=", ">", ">=", "==", "!="):
+        for bound in releases:
+            spec = operator + bound
+            for release in releases:
+                if ioc_scan._pypi_range_excludes(spec, release):
+                    assert not specifiers.Specifier(spec).contains(release, prereleases=True)
+    assert ioc_scan._pypi_range_excludes("<=1.0", "1.0.post1")
+    assert ioc_scan._pypi_range_excludes(">=1.0", "1.0rc1")
+    assert not ioc_scan._pypi_range_excludes("~=1.0", "1.0.post1")
 
 
 def test_requirements_logical_lines_match_pip_preprocess() -> None:
@@ -5220,6 +5415,7 @@ def _uv_row(
         (_uv_lock(_uv_row("1.82.6", sdist="other-1.82.6.tar.gz")), 2),
         # Exact identity on another index is still that release (npm precedent).
         (_uv_lock(_uv_row("1.82.6", registry="https://mirror.example/simple")), 0),
+        (_uv_lock(_uv_row("1.82.6", registry="")), 2),
         (_uv_lock(_uv_row("1.82.6")).replace("files.pythonhosted.org", "u:p@x"), 2),
         (_uv_lock(_uv_row("1.82.6"), version="2"), 2),
         (_uv_lock('[[package]]\nname = "litellm"\nversion = "1.107.0"\n'
@@ -5227,7 +5423,7 @@ def _uv_row(
         (_uv_lock('[[package]]\nname = "litellm"\nversion = "1.107.0"\n'
                   'source = { virtual = "." }\n'), 0),
         (_uv_lock('[[package]]\nname = "litellm"\nversion = "1.82.6"\n'
-                  'source = { editable = "vendor/litellm" }\n'), 2),
+                  'source = { editable = "vendor/litellm" }\n'), 0),
         (_uv_lock('[[package]]\nname = "litellm"\nversion = "1.82.6"\n'
                   'source = { git = "https://github.com/BerriAI/litellm" }\n'), 2),
         (_uv_lock('[[package]]\nname = "litellm"\nversion = "1.82.6"\n'
@@ -5316,14 +5512,15 @@ def _poetry_row(version: str, *, extra: str = "", files: str | None = None) -> s
     [
         (_poetry_lock(_poetry_row("1.82.6")), 0),
         (_poetry_lock(_poetry_row("1.82.7")), 2),
+        (_poetry_lock(_poetry_row("1.82.6", extra='\n[package.source]\ntype = "legacy"\n')), 2),
         (_poetry_lock(_poetry_row(
             "1.82.6",
             extra='\n[package.source]\ntype = "legacy"\nurl = "https://m.example/simple"\n'
             'reference = "mirror"\n',
         )), 0),
         (_poetry_lock(_poetry_row(
-            "1.82.6", extra='\n[package.source]\ntype = "directory"\nurl = "vendor/litellm"\n'
-        )), 2),
+            "1.82.6", files="[]", extra='\n[package.source]\ntype = "directory"\nurl = "vendor/litellm"\n'
+        )), 0),
         (_poetry_lock(_poetry_row(
             "1.82.6", extra='\n[package.source]\ntype = "git"\nurl = "https://x"\n'
         )), 2),
@@ -5343,6 +5540,62 @@ def test_poetry_lock_exact_versions(
     assert _pypi_scan(tmp_path, monkeypatch, "poetry.lock", content) == expected
 
 
+@pytest.mark.parametrize(("kind", "local", "registry"), [
+    ("uv.lock", '[[package]]\nname = "litellm"\nsource = {editable = "."}\n', _uv_row("1.82.6")),
+    ("poetry.lock", '[[package]]\nname = "litellm"\nversion = "0.1"\nfiles = []\n'
+                    'source = {type = "directory", url = "packages/litellm"}\n', _poetry_row("1.82.6")),
+])
+def test_python_own_record_beside_registry(tmp_path, monkeypatch, kind, local, registry):
+    lock = _uv_lock if kind == "uv.lock" else _poetry_lock
+    assert _pypi_scan(tmp_path, monkeypatch, kind, lock(local), "litellm") == 0
+    assert _pypi_scan(tmp_path, monkeypatch, kind, lock(local, registry), "litellm") == 2
+    assert _pypi_scan(tmp_path, monkeypatch, kind, lock(local, registry)) == 0
+
+
+@pytest.mark.parametrize(("row", "expected"), [
+    ({"version": "==1.82.6"}, 0),
+    ({"version": "==1.82.7", "index": "private"}, 2),
+    ({"version": "==1.82.6", "index": "missing"}, 2),
+    ({"version": "==1.82.6", "git": "https://example.com/repo"}, 2),
+    ({"version": ">=1"}, 2),
+])
+def test_pipfile_category_index_and_exact_pin(tmp_path, monkeypatch, row, expected):
+    lock = {"_meta": {"pipfile-spec": 6, "sources": [
+        {"name": "private", "url": "https://mirror.example/litellm/simple"},
+    ]}, "docs": {"LiteLLM": row}}
+    assert _pypi_scan(tmp_path, monkeypatch, "Pipfile.lock", json.dumps(lock)) == expected
+    del lock["docs"]["LiteLLM"]
+    assert _pypi_scan(tmp_path, monkeypatch, "Pipfile.lock", json.dumps(lock), "litellm") == 0
+
+
+@pytest.mark.parametrize(("kind", "header", "files"), [
+    ("pylock.ci.toml", 'lock-version = "1.0"\n[[packages]]',
+     'sdist = {url = "https://example.com/litellm-V.tar.gz"}'),
+    ("pdm.lock", '[metadata]\nlock_version = "4.5.0"\n[[package]]',
+     'files = [{file = "litellm-V.tar.gz"}]'),
+    ("pdm.lock", '[metadata]\nlock_version = "4.5.0"\n[[package]]',
+     'files = [{url = "https://example.com/litellm-V.tar.gz"}]'),
+])
+def test_structured_python_lock_discovery(tmp_path, monkeypatch, kind, header, files):
+    lock = header + '\nname = "LiteLLM"\nversion = "1.82.6"\n' + files
+    assert _pypi_scan(tmp_path, monkeypatch, kind, lock.replace("V", "1.82.6")) == 0
+    assert _pypi_scan(tmp_path, monkeypatch, kind, lock.replace("V", "1.82.7")) == 2
+    denied = lock.replace("1.82.6", "1.82.7").replace("V", "1.82.7")
+    assert _pypi_scan(tmp_path, monkeypatch, kind, denied) == 2
+    metadata = lock.replace("LiteLLM", "example").replace("litellm-V", "example-1.82.6")
+    assert _pypi_scan(tmp_path, monkeypatch, kind, metadata + '\nsummary = "LiteLLM"', "litellm") == 0
+
+
+@pytest.mark.parametrize(("kind", "content"), [
+    ("uv.lock", _uv_lock(_uv_row("1.82.7"), _uv_row("1.107.0", wheel="other-1.107.0.tar.gz"))),
+    ("poetry.lock", _poetry_lock(_poetry_row("1.82.7"), _poetry_row("1.107.0", files="[]"))),
+])
+def test_python_mixed_records_keep_only_verified_versions(kind, content):
+    evidence = ioc_scan._extract_lockfile_version_info(Path(kind), "litellm", content)
+    assert evidence.versions == ("1.82.7",)
+    assert evidence.mixed_or_untrusted
+
+
 @pytest.mark.parametrize(
     ("name", "content", "expected"),
     [
@@ -5355,7 +5608,7 @@ def test_poetry_lock_exact_versions(
         ("composer.lock", '{"packages":[{"name":"litellm/litellm","version":"1.82.7"}]}', 0),
         ("Gemfile.lock", "GEM\n  specs:\n    litellm (1.82.7)\n", 0),
         ("go.sum", "github.com/x/litellm v1.82.7 h1:abc=\n", 0),
-        # Pipfile.lock is PyPI but has no exact extractor yet: fail-safe hit.
+        # The lock generation and index sources cannot be verified.
         ("Pipfile.lock", '{"_meta":{},"default":{"litellm":{"version":"==1.82.6"}}}', 2),
     ],
 )
@@ -6797,6 +7050,9 @@ def test_root_name_also_installed_or_unreadable_keeps_the_hit(
         ("nx-app@link:%2E%2E/%2E%2E/%2E%2E/x::locator=root%40workspace%3Apackages%2Fweb", 2),
         ("nx-app@link:~/x::locator=root%40workspace%3A.", 2),
         ("nx-app@link:x#../../out::locator=root%40workspace%3A.", 2),  # source#selector
+        # The gesturehandler lockfile links from a file: folder under the root workspace.
+        ("nx-app@link:../app::locator=parent%40file%3Ademo%23demo%3A%3Ahash%3Df97886%26locator%3Droot%2540workspace%253A.", 0),
+        ("nx-app@link:../../app::locator=parent%40file%3Ademo%23demo%3A%3Ahash%3Df97886%26locator%3Droot%2540workspace%253A.", 2),
     ],
 )
 def test_yarn_berry_workspace_is_not_a_dependency(
@@ -6867,6 +7123,72 @@ def test_pnpm_workspace_link_is_not_a_dependency(
         code = _run_main(monkeypatch, repo, _policy(tmp_path / "ioc.txt", *records), "--offline")
         assert code == expected, (link, records)
         assert (_OWN_NOTE in capsys.readouterr().err) == (expected == 0)
+
+
+@pytest.mark.parametrize("extra,expected", [
+    ("", 0),
+    ("      missing:\n        specifier: 1.0.0\n        version: 1.0.0\n", 2),
+])
+def test_pnpm_workspace_only_lockfile(tmp_path, monkeypatch, capsys, extra, expected):
+    text = _PNPM_WS.format(link="link:packages/nx").split("\npackages:\n")[0]
+    text = text.replace("  packages/nx:", extra + "  packages/nx:")
+    repo = _own_repo(tmp_path, "pnpm-lock.yaml", text)
+    for records in (("nx",), ("VERSION: npm | nx | 21.5.0",)):
+        code = _run_main(monkeypatch, repo, _policy(tmp_path / "ioc.txt", *records), "--offline")
+        assert code == expected
+        assert (_OWN_NOTE in capsys.readouterr().err) == (expected == 0)
+
+
+def test_pnpm_injected_workspace_requires_corresponding_records(tmp_path, monkeypatch, capsys):
+    text = (
+        "lockfileVersion: '9.0'\nimporters:\n"
+        "  examples/app:\n    dependencies:\n      nx:\n"
+        "        specifier: workspace:*\n        version: file:packages/nx(react@18.0.0)\n"
+        "    dependenciesMeta:\n      nx:\n        injected: true\n"
+        "  packages/nx: {}\npackages:\n  nx@file:packages/nx:\n"
+        "    resolution: {directory: packages/nx, type: directory}\n"
+        "snapshots:\n  nx@file:packages/nx(react@18.0.0): {}\n"
+    )
+    policy = _policy(tmp_path / "ioc.txt", "nx")
+    for lock, expected in (
+        (text, 0),
+        (text.replace("directory: packages/nx", "directory: ../nx"), 2),
+        (text.replace("  packages/nx: {}", "  packages/other: {}"), 2),
+        (text.split("snapshots:")[0], 2),
+        (text.replace("type: directory", "type: directory, tarball: https://mirror/nx.tgz"), 2),
+    ):
+        repo = _own_repo(tmp_path, "pnpm-lock.yaml", lock)
+        assert _run_main(monkeypatch, repo, policy, "--offline") == expected
+        assert (_OWN_NOTE in capsys.readouterr().err) == (expected == 0)
+
+
+@pytest.mark.parametrize("generation", ["5.4", "6.0", "9.0"])
+def test_pnpm_git_key_distinguishes_owner_and_repository(tmp_path, generation):
+    commit = "a" * 40
+    tarball = f"https://codeload.github.com/chalk/foo/tar.gz/{commit}"
+    key = f"foo@{tarball}" if generation == "9.0" else f"github.com/chalk/foo/{commit}"
+    text = (f"lockfileVersion: '{generation}'\npackages:\n  {key}:\n"
+            f"    resolution: {{tarball: {tarball}}}\n    name: foo\n")
+    if generation == "9.0":
+        text += f"snapshots:\n  {key}: {{}}\n"
+    repo = _own_repo(tmp_path, "pnpm-lock.yaml", text)
+    policy = _policy(tmp_path / "ioc.txt", "VERSION: npm | chalk | 5.6.1", "VERSION: npm | foo | 1.0.0")
+    assert [(h.ioc, h.version_unverified) for h in _scan_hits(repo, policy)] == [("foo", True)]
+
+
+def test_pnpm_preserves_independently_verified_release(tmp_path):
+    lockfile = tmp_path / "pnpm-lock.yaml"
+    first = "  keyv@6.0.0:\n    resolution: {integrity: sha512-x}\n"
+    second = "  keyv@5.0.0:\n    resolution: {tarball: https://mirror.invalid/other.tgz}\n"
+    for records in (first + second, second + first):
+        text = "lockfileVersion: '9.0'\npackages:\n" + records
+        info = ioc_scan._extract_pnpm_lock_version_info(lockfile, "keyv", text)
+        assert info.versions == ("6.0.0",)
+        assert info.mixed_or_untrusted
+        text += ("snapshots:\n  keyv@6.0.0:\n"
+                 "    resolution: {tarball: https://mirror.invalid/other.tgz}\n")
+        info = ioc_scan._extract_pnpm_lock_version_info(lockfile, "keyv", text)
+        assert not info.versions and info.mixed_or_untrusted
 
 
 def test_pnpm_integrity_is_not_a_fetched_source(tmp_path, monkeypatch) -> None:
@@ -6999,6 +7321,38 @@ def test_url_path_readings_pair_scopes_separately() -> None:
         "https://downloads.example/arktype-adapter/release files/widget.tgz?owner=@tanstack")
     assert "@tanstack/arktype-adapter" not in ids
     assert "keyv" in ioc_scan._url_path_identities("https://registry.npmjs.org/x y/@keyv@6.0.0")
+
+
+@pytest.mark.parametrize("filename,content", [
+    ("pnpm-lock.yaml", "lockfileVersion: '6.0'\npackages:\n  /other@1.0.0:\n"
+     "    resolution:\n      repo: 'git+ssh://git@github.com/o/keyv.git'\n"),
+    ("yarn.lock", "__metadata:\n  version: 8\n'other@git+ssh://git@github.com/o/keyv.git':\n"
+     "  version: 1.0.0\n  resolution: 'other@git+ssh://git@github.com/o/keyv.git'\n"),
+])
+def test_single_quoted_yaml_fetch_names_git_repository(tmp_path, filename, content):
+    repo = _own_repo(tmp_path, filename, content)
+    assert [hit.ioc for hit in _scan_hits(repo, _keyv_policy(tmp_path))] == ["keyv"]
+
+
+def test_cargo_ssh_repository_with_userinfo(tmp_path):
+    repo = _own_repo(tmp_path, "Cargo.lock",
+                     '[[package]]\nname = "other"\nversion = "1.0.0"\n'
+                     'source = "git+ssh://git@github.com/chalk/keyv.git#123abc"\n')
+    for records in (("keyv", "chalk"), ("VERSION: crates.io | keyv | 6.0.0",
+                                       "VERSION: crates.io | chalk | 5.6.1")):
+        assert [hit.ioc for hit in _scan_hits(repo, _policy(tmp_path / "ioc.txt", *records))] == ["keyv"]
+
+
+@pytest.mark.parametrize("fmt", [2, 3])
+def test_bun_binary_github_repository_fields(tmp_path, fmt):
+    # A GitHub resolution stores the owner and repo as adjacent 8-byte Strings.
+    rows = [_BUN_ROOT_ROW, ("other", 16, (0, 0, 0), "", "chalk/keyv.git")]
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "bun.lockb").write_bytes(_bun_lockb_bytes(rows, fmt=fmt))
+    policy = _policy(tmp_path / "ioc.txt", "VERSION: npm | keyv | 6.0.0",
+                     "VERSION: npm | chalk | 5.6.1")
+    assert [hit.ioc for hit in _scan_hits(repo, policy)] == ["keyv"]
 
 
 @pytest.mark.parametrize(

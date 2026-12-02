@@ -24,8 +24,8 @@ This is an identity-and-version-exact denylist (high precision via exact
 matching; it catches only KNOWN drops, and its few residual false positives fail
 SAFE — see the accepted limitation below). Trusted exact-version evidence is
 extracted locally from npm-family (package-lock, Yarn, pnpm, Bun text and
-binary), Cargo, Python (uv.lock, poetry.lock, and pip requirements-file
-pins; PEP 440 equality), and RubyGems (Bundler lockfile GEM-source specs;
+binary), Cargo, Go, Packagist, Python locks and dependency declarations
+(PEP 440 equality), and RubyGems (Bundler lockfile GEM-source specs;
 Gem::Version equality) lockfiles. The pip requirements family
 (`requirements*.txt`, `*-requirements.txt`, `constraints*.txt`,
 `requirements/*.txt`) is discovered by name, and its `-r` / `-c` includes are
@@ -103,21 +103,16 @@ _LOCKFILE_NAMES = frozenset({
     "poetry.lock",
     "uv.lock",
     "requirements.txt",
+    "pyproject.toml",
     "Pipfile.lock",
+    "pdm.lock",
+    "pylock.toml",
     "go.sum",
     "composer.lock",
     "Gemfile.lock",
     "bun.lock",
     "bun.lockb",
 })
-
-# Python lockfiles. PyPI normalizes distribution names (PEP 503): case-insensitive
-# and any run of `-`, `_`, `.` collapses to a single `-`. So `mnemonic_to_address`,
-# `mnemonic-to-address`, and `Mnemonic.To.Address` are the SAME package. We apply
-# that normalization ONLY when scanning these files — npm and cargo treat `_` vs
-# `-` as DISTINCT packages, so normalizing there would create false matches.
-_PYPI_LOCKFILES = frozenset({"requirements.txt", "poetry.lock", "Pipfile.lock",
-                             "uv.lock"})
 
 # pip requirements/constraints files are a SPLIT family (requirements-dev.txt,
 # requirements/base.txt, constraints.txt, …), all read as `requirements.txt`.
@@ -167,6 +162,8 @@ def _lockfile_kind(path: Path, root: Path | None = None) -> str | None:
     """
     if path.name in _LOCKFILE_NAMES and path.name != "requirements.txt":
         return path.name
+    if re.fullmatch(r"pylock\.[^.]+\.toml", path.name):
+        return "pylock.toml"
     parent_name = None if root is not None and path.parent == root else path.parent.name
     if _is_requirements_name(parent_name, path.name):
         return "requirements.txt"
@@ -186,22 +183,17 @@ _LOCKFILE_POLICY_ECOSYSTEMS = {
     "Cargo.lock": "crates.io",
     "uv.lock": "PyPI",
     "poetry.lock": "PyPI",
+    "Pipfile.lock": "PyPI",
+    "pdm.lock": "PyPI",
+    "pylock.toml": "PyPI",
+    "pyproject.toml": "PyPI",
     "requirements.txt": "PyPI",
     "Gemfile.lock": "RubyGems",
+    "go.sum": "Go",
+    "composer.lock": "Packagist",
 }
 
-# Which ecosystem a lockfile belongs to for ecosystem-scoped (VERSION-only)
-# entries. A superset of the extractor-backed map: a PyPI lockfile with no exact
-# extractor (Pipfile.lock) still matches scoped PyPI entries, which then fail
-# safe as package-wide hits there.
-_LOCKFILE_SCOPE_ECOSYSTEMS = {
-    **{name: "PyPI" for name in _PYPI_LOCKFILES},
-    **_LOCKFILE_POLICY_ECOSYSTEMS,
-}
-assert set(_LOCKFILE_POLICY_ECOSYSTEMS.items()) <= set(
-    _LOCKFILE_SCOPE_ECOSYSTEMS.items()
-)
-_TOML_LOCKFILES = frozenset({"uv.lock", "poetry.lock"})
+_TOML_LOCKFILES = frozenset({"pyproject.toml", "uv.lock", "pdm.lock", "pylock.toml", "poetry.lock"})
 
 
 def _pep503(name: str) -> str:
@@ -284,6 +276,8 @@ _BUN_LOCKB_DECODE_FACTOR = 4
 _BUN_LOCKB_DECODE_FLOOR = 1024 * 1024
 _BUN_RESOLUTION_NPM = 2
 _BUN_RESOLUTION_ROOT = 1
+_BUN_RESOLUTION_GITHUB = 16
+_BUN_RESOLUTION_GIT = 32
 _BUN_RESOLUTION_WORKSPACE = 72
 # root, folder, symlink, workspace: local sources that never fetch a release.
 _BUN_LOCAL_RESOLUTIONS = frozenset({1, 4, 64, 72})
@@ -362,6 +356,7 @@ class IocHit:
     # established (lockfile outside the supported subset, or extraction budget
     # spent): still a refusal, but reported as unverified, not as a match.
     version_unverified: bool = False
+    diagnostic: str = ""
     whole_file_kind: str | None = None
     affected_set_complete: dict[str, int] = field(default_factory=dict)
     lockfile_text: str | None = field(default=None, repr=False, compare=False)
@@ -398,11 +393,14 @@ class RequirementsInclude:
 
 @dataclass(frozen=True)
 class LockfilePackageVersions:
+    # Only versions supported by individually validated registry records.
     versions: tuple[str, ...] = ()
     mixed_or_untrusted: bool = False
     # The package appeared as the project's own (root, workspace, local path)
     # record, which installs no registry release and contributes no version.
     local: bool = False
+    diagnostic: str = ""
+    ranges: tuple[str, ...] = ()  # unresolved PyPI specifiers, one per declaration
 
 
 @dataclass
@@ -711,6 +709,14 @@ def _is_exact_registry_version(
     release is a base-version spelling of up to 128 ASCII characters (no `-`
     or platform suffix); equivalent spellings match by Gem::Version equality.
     """
+    if ecosystem == "Go":
+        return (
+            version.startswith("v")
+            and ("+" not in version or version.partition("+")[2] == "incompatible")
+            and _is_exact_registry_version(version[1:])
+        )
+    if ecosystem == "Packagist":
+        return _composer_version_key(version) is not None
     if ecosystem == "RubyGems":
         return _gem_version_key(version) is not None
     if ecosystem == "PyPI":
@@ -739,6 +745,14 @@ def _is_policy_package_identity(
     covers every equivalent lockfile spelling. Gem names are case-sensitive;
     `bundler` is refused because Bundler never lists itself as a spec.
     """
+    if ecosystem == "Go":
+        return len(package) <= 256 and re.fullmatch(
+            r"[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[A-Za-z0-9_~-][A-Za-z0-9_.~-]*)*",
+            package,
+        ) is not None
+    if ecosystem == "Packagist":
+        part = r"[a-z0-9]+(?:[._-]+[a-z0-9]+)*"
+        return len(package) <= 256 and re.fullmatch(f"{part}/{part}", package) is not None
     if ecosystem == "RubyGems":
         return (
             re.fullmatch(r"[A-Za-z0-9._-]{1,255}", package) is not None
@@ -932,28 +946,16 @@ def _package_lock_local_package(
 def _extract_package_lock_version_info(
     lockfile: Path, package: str, text: str | None = None
 ) -> LockfilePackageVersions:
-    duplicate_key = False
-
-    def object_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
-        nonlocal duplicate_key
-        result: dict[str, object] = {}
-        for key, value in pairs:
-            if key in result:
-                duplicate_key = True
-            result[key] = value
-        return result
-
     try:
         if text is None:
             text = lockfile.read_text(encoding="utf-8", errors="strict")
-        data = json.loads(
-            text,
-            object_pairs_hook=object_pairs,
-        )
+        data, duplicate_key = _load_json(text)
+        if duplicate_key:
+            return LockfilePackageVersions(mixed_or_untrusted=True)
     except (OSError, UnicodeError, ValueError, RecursionError):
         return LockfilePackageVersions(mixed_or_untrusted=True)
     versions: set[str] = set()
-    untrusted = duplicate_key
+    untrusted = False
     alias_referenced = False
     alias_resolved = False
     local_seen = False
@@ -967,9 +969,6 @@ def _extract_package_lock_version_info(
             return
         version = alias_version if alias_version is not None else value.get("version")
         if isinstance(version, str) and _is_exact_registry_version(version):
-            versions.add(version)
-            if alias or alias_version is not None:
-                alias_resolved = True
             for field_name in ("resolved", "_resolved"):
                 resolved = value.get(field_name)
                 if resolved is not None and not (
@@ -980,6 +979,7 @@ def _extract_package_lock_version_info(
                     # verbatim, and the attacker also writes `integrity`: it
                     # must be exactly this release's tarball.
                     untrusted = True
+                    return
             source = value.get("from")
             if source is not None and (
                 not isinstance(source, str) or _has_fetch_marker(source)
@@ -987,6 +987,10 @@ def _extract_package_lock_version_info(
             ):
                 # Legacy `from` is fetched when `resolved` is absent.
                 untrusted = True
+                return
+            versions.add(version)
+            if alias or alias_version is not None:
+                alias_resolved = True
         else:
             untrusted = True
 
@@ -1149,19 +1153,14 @@ def _extract_package_lock_version_info(
             return data.get("dependencies")
 
         lockfile_version = data.get("lockfileVersion")
-        if type(lockfile_version) is not int or lockfile_version not in (1, 2, 3):
-            untrusted = True
-        elif lockfile_version == 1:
-            scan_dependencies(own_dependencies())
-            if "packages" in data:
-                untrusted = True
-        elif lockfile_version == 2:
+        if (type(lockfile_version) is not int or lockfile_version not in (1, 2, 3)
+                or (lockfile_version == 1 and "packages" in data)
+                or (lockfile_version == 3 and "dependencies" in data)):
+            return LockfilePackageVersions(mixed_or_untrusted=True)
+        if lockfile_version in (2, 3):
             scan_packages(data.get("packages"))
+        if lockfile_version in (1, 2):
             scan_dependencies(own_dependencies())
-        else:  # lockfileVersion == 3
-            scan_packages(data.get("packages"))
-            if "dependencies" in data:
-                untrusted = True
     if alias_referenced and not alias_resolved:
         untrusted = True
     return LockfilePackageVersions(
@@ -1287,34 +1286,21 @@ def _extract_yarn_classic_version_info(
             # A remote source in a field of this block other than the one
             # recognized `resolved` (nested dependency specs may be git URLs).
             untrusted = True
-        if len(version_values) != 1:
+            continue
+        if len(version_values) != 1 or len(resolved_values) != 1:
             untrusted = True
-            for version in version_values:
-                if _is_exact_registry_version(version):
-                    versions.add(version)
             continue
         version = version_values[0]
-        if any(
-            _has_fetch_marker(part) or "@file:" in part
-            for part in descriptors
-        ) or not resolved_values:
-            # Without `resolved`, Yarn re-resolves the descriptor (fetching a
-            # URL descriptor verbatim), so `version` proves nothing.
+        resolved = resolved_values[0]
+        if (
+            any(_has_fetch_marker(part) or "@file:" in part for part in descriptors)
+            or not _is_exact_registry_version(version)
+            or resolved is None
+            or not _yarn_classic_resolved_matches(resolved, package, version)
+        ):
             untrusted = True
-        if _is_exact_registry_version(version):
-            versions.add(version)
-            if len(resolved_values) > 1 or (
-                resolved_values
-                and (
-                    resolved_values[0] is None
-                    or not _yarn_classic_resolved_matches(
-                        resolved_values[0], package, version
-                    )
-                )
-            ):
-                untrusted = True
         else:
-            untrusted = True
+            versions.add(version)
     return LockfilePackageVersions(
         versions=tuple(sorted(versions)), mixed_or_untrusted=untrusted
     )
@@ -1521,13 +1507,28 @@ def _yarn_berry_local_resolution(resolution: str | None, package: str) -> bool:
     # Yarn resolves the decoded folder against the parent workspace locator.
     locator = urllib.parse.unquote(match.group(1))
     parent = _yarn_descriptor_name(locator)
+    folder = "."
+    if parent and locator.startswith(f"{parent}@file:"):
+        # Yarn's folder locator is file:<dir>#<dir>::hash=<hash>&locator=<workspace>.
+        # LinkFetcher resolves against the original folder on disk.
+        file_locator = locator[len(parent) + len("@file:"):]
+        directory = re.fullmatch(
+            r"([^#:%]+)#\1::hash=[0-9a-f]{6}&locator=([^&]+)", file_locator
+        )
+        if directory is None or not in_tree(directory[1]) or not (
+            _is_local_directory_resolution("file:" + directory[1])
+        ):
+            return False
+        folder = directory[1]
+        locator = urllib.parse.unquote(directory[2])
+        parent = _yarn_descriptor_name(locator)
     if not parent or not locator.startswith(f"{parent}@workspace:"):
         return False
     workspace = locator[len(parent) + len("@workspace:"):]
     path = urllib.parse.unquote(path)
-    if not in_tree(workspace) or not path or path.startswith(("/", "~")):
+    if not in_tree(workspace) or not path or path.startswith(("/", "~")) or "\\" in path or ":" in path:
         return False
-    return in_tree(posixpath.normpath(posixpath.join(workspace, path)))
+    return in_tree(posixpath.normpath(posixpath.join(workspace, folder, path)))
 
 
 def _extract_yarn_berry_version_info(
@@ -1585,9 +1586,6 @@ def _extract_yarn_berry_version_info(
                 direct_candidates.add(version)
 
     for header, version_values, resolutions in relevant:
-        for version in version_values:
-            if version is not None and _is_exact_registry_version(version):
-                versions.add(version)
         if len(version_values) != 1 or len(resolutions) != 1:
             untrusted = True
             continue
@@ -1598,6 +1596,7 @@ def _extract_yarn_berry_version_info(
             continue
         locator = _yarn_npm_locator(resolution)
         if locator == (package, version):
+            versions.add(version)
             continue
         if version in direct_candidates and _is_yarn_builtin_compat_patch(
             header, resolution, package, version
@@ -1636,11 +1635,14 @@ def _extract_yarn_lock_version_info(
     if len(metadata) != 1:
         return LockfilePackageVersions(mixed_or_untrusted=True)
     metadata_versions = _yarn_direct_raw_scalars(metadata[0][1], "version")
-    if (
-        len(metadata_versions) != 1
-        or metadata_versions[0] not in _YARN_BERRY_METADATA_VERSIONS
-    ):
+    if len(metadata_versions) != 1:
         return LockfilePackageVersions(mixed_or_untrusted=True)
+    generation = metadata_versions[0]
+    if generation not in _YARN_BERRY_METADATA_VERSIONS:
+        value = _strip_balanced_yaml_scalar(generation) or ""
+        detail = (f"unsupported Yarn Berry lockfile version {value}"
+                  if re.fullmatch(r"[0-9]{1,32}", value) else "")
+        return LockfilePackageVersions(mixed_or_untrusted=True, diagnostic=detail)
     # Berry's exact `package@npm:version` locator is the dependency identity we
     # compare with registry-version advisories. The parser above rejects
     # duplicate, malformed, ambiguous, and incompatible patch records before a
@@ -1753,11 +1755,13 @@ def _yaml_mapping_index(lines: list[str]) -> _YamlMappingIndex:
             key = content[1:closing]
             value = content[closing + 1:].lstrip()[1:].strip()
         else:
-            if ":" not in content:
+            separator = re.search(r":(?=[ \t]|$)", content)
+            if separator is None:
                 if parent is None or nodes[parent].key in structural_parents:
                     unsupported_structure = True
                 continue
-            key, value = (part.strip() for part in content.split(":", 1))
+            key = content[:separator.start()].strip()
+            value = content[separator.end():].strip()
         if not key:
             unsupported_structure = True
             continue
@@ -2021,21 +2025,21 @@ def _extract_pnpm_document_version_info(
     }[generation]
 
     package_sections = root_by_key.get("packages", [])
-    if len(package_sections) != 1:
-        return LockfilePackageVersions(mixed_or_untrusted=True)
-    package_section = package_sections[0]
-    if nodes[package_section].value:
-        untrusted = True
-    if _yaml_has_duplicate_child_keys(index, package_section):
-        untrusted = True
-    direct_package_nodes = set(index.children.get(package_section, ()))
+    direct_package_nodes: set[int] = set()
+    if package_sections:
+        section = package_sections[0]
+        if nodes[section].value not in ("", "{}") or _yaml_has_duplicate_child_keys(
+            index, section
+        ):
+            untrusted = True
+        direct_package_nodes.update(index.children.get(section, ()))
     snapshot_sections = root_by_key.get("snapshots", [])
     if len(snapshot_sections) > 1 or (snapshot_sections and generation != "9.0"):
         untrusted = True
     direct_snapshot_nodes: set[int] = set()
     if len(snapshot_sections) == 1 and generation == "9.0":
         snapshot_section = snapshot_sections[0]
-        if nodes[snapshot_section].value:
+        if nodes[snapshot_section].value not in ("", "{}"):
             untrusted = True
         direct_snapshot_nodes.update(index.children.get(snapshot_section, ()))
         if _yaml_has_duplicate_child_keys(index, snapshot_section):
@@ -2048,9 +2052,26 @@ def _extract_pnpm_document_version_info(
         idx = stack.pop()
         override_nodes.add(idx)
         stack.extend(index.children.get(idx, ()))
+    # A GitHub dependency path in 5.x/6.0 resembles a hosted registry path
+    # for its owner. The matching codeload resolution identifies its repository.
+    github_records: dict[int, str] = {}
+    if generation != "9.0":
+        for idx in direct_package_nodes:
+            key = nodes[idx].key
+            match = re.fullmatch(r"github\.com/([\w.-]+)/([\w.-]+)/([0-9a-f]{40})", key)
+            if match and not nodes[idx].value:
+                owner, repo, commit = match.groups()
+                _, fields = _pnpm_resolution(index, idx)
+                tarball = f"https://codeload.github.com/{owner}/{repo}/tar.gz/{commit}"
+                if fields == {"tarball": tarball}:
+                    github_records[idx] = tarball
+    unknown_source = False
+    suspect_versions: set[str] = set()
+    injected_dirs: set[str] = set()
+    injected_refs: set[str] = set()
     snapshot_versions: set[str] = set()
     for idx, node in enumerate(nodes):
-        if idx in override_nodes:
+        if idx in override_nodes or idx in github_records:
             continue
         match = (
             modern_package_key_re.fullmatch(node.key)
@@ -2091,19 +2112,34 @@ def _extract_pnpm_document_version_info(
     for idx in sorted(direct_package_nodes | direct_snapshot_nodes):
         key = nodes[idx].key
         inline = nodes[idx].value
-        if inline.endswith(":") and ": " not in inline:
-            # The line index splits an unquoted key containing `:` (pnpm's
-            # `dep@https://...:` tarball keys) at its first colon; rejoin it.
-            key, inline = f"{key}:{inline[:-1]}", ""
         is_package_node = idx in direct_package_nodes
+        if idx in github_records:
+            names = _yaml_child_values(index, idx, "name")
+            if _fetch_names_package(github_records[idx], package) or any(
+                _strip_balanced_yaml_scalar(value) == package for _, value in names
+            ):
+                unknown_source = True
+            continue
+        if generation == "9.0" and key.startswith(f"{package}@file:"):
+            ref = key[len(package) + 1:]
+            directory = ref[len("file:"):].split("(", 1)[0]
+            _, fields = _pnpm_resolution(index, idx)
+            if _npm_in_tree_folder(directory) and inline in ("", "{}"):
+                if is_package_node and ref == f"file:{directory}" and fields == {
+                    "type": "directory", "directory": directory
+                }:
+                    injected_dirs.add(directory)
+                    continue
+                if not is_package_node and fields == {}:
+                    injected_refs.add(ref)
+                    continue
+            unknown_source = True
+            continue
         own_match = (
             allowed_package_key_re if is_package_node else snapshot_key_re
         ).fullmatch(key)
-        if key != nodes[idx].key and (
-            own_match is not None or hosted_key_re.match(key)
-        ):
-            # A rejoined `host:port/name/...` record of the package: the version
-            # scan above saw only `host`. pnpm writes a port as `host+port`.
+        if ":" in key.split("/", 1)[0] and hosted_key_re.match(key):
+            # pnpm encodes a registry port with "+", not ":".
             untrusted = True
             continue
         # pnpm 8 reads a 6.0 key through its v5 form (first `@` after the
@@ -2134,7 +2170,7 @@ def _extract_pnpm_document_version_info(
             continue
         if own_match is None:
             if unreadable_own:
-                untrusted = True
+                unknown_source = True
                 continue
             # pnpm merges a snapshot over its package record, so a snapshot's
             # `resolution` is a fetch source too.
@@ -2159,7 +2195,7 @@ def _extract_pnpm_document_version_info(
             if any(_fetch_names_package(source, package) for source in sources):
                 # Another identity whose key or fetched source names the
                 # package is a renamed install, not unrelated metadata.
-                untrusted = True
+                unknown_source = True
             continue
         _, fields = _pnpm_resolution(index, idx)
         version = own_match.group(1)
@@ -2175,7 +2211,7 @@ def _extract_pnpm_document_version_info(
         ):
             # pnpm fetches `resolution.tarball` verbatim (the attacker also
             # writes `integrity`), so it must be exactly this release's tarball.
-            untrusted = True
+            suspect_versions.add(version)
 
     # The env document's importer installs configDependencies (which can carry
     # a pnpmfile) and the package manager itself: verify them like the others.
@@ -2210,6 +2246,13 @@ def _extract_pnpm_document_version_info(
                     importer_of[child] = importer_dir
                     if nodes[child].value not in ("", "{}"):
                         untrusted = True
+    # file: references are relative to the lockfile, link: to the importer.
+    ref_dirs = {ref[len("file:"):].split("(", 1)[0] for ref in injected_refs}
+    if ref_dirs != injected_dirs or not injected_dirs.issubset(importer_dirs):
+        untrusted = True
+    workspace_only = not direct_package_nodes
+    if workspace_only and (direct_snapshot_nodes or allowed_maps.intersection(root_by_key)):
+        untrusted = True
     direct_dependency_nodes = {
         child
         for dependency_map in dependency_maps
@@ -2219,12 +2262,13 @@ def _extract_pnpm_document_version_info(
         """`link:<path>` to another importer (workspace package) of this tree."""
         if value is None or not value.startswith("link:"):
             return False
-        target = posixpath.normpath(posixpath.join(importer_dir, value[len("link:"):]))
-        return (
-            target in importer_dirs
-            and target.split("/", 1)[0] != ".."
-            and not target.startswith("/")
-        )
+        path = value[len("link:"):]
+        if not path or path.startswith(("/", "~")) or ":" in path or "\\" in path:
+            return False
+        if importer_dir != "." and not _npm_in_tree_folder(importer_dir):
+            return False
+        target = posixpath.normpath(posixpath.join(importer_dir, path))
+        return target in importer_dirs and (target == "." or _npm_in_tree_folder(target))
 
     for dependency_map in dependency_maps:
         if _yaml_has_duplicate_child_keys(index, dependency_map):
@@ -2234,16 +2278,20 @@ def _extract_pnpm_document_version_info(
         while stack:
             idx = stack.pop()
             node = nodes[idx]
-            if node.key == package:
+            if node.key == package or (workspace_only and idx in direct_dependency_nodes):
                 version_fields = _yaml_child_values(index, idx, "version")
                 link = _strip_balanced_yaml_scalar(
                     node.value if node.value else
                     version_fields[0][1] if len(version_fields) == 1 else ""
                 )
-                if idx in direct_dependency_nodes and links_workspace(link, importer_dir):
-                    local_seen = True  # pnpm links the workspace package
-                elif idx not in direct_dependency_nodes:
+                if idx in direct_dependency_nodes and (
+                    links_workspace(link, importer_dir) or link in injected_refs
+                ):
+                    local_seen |= node.key == package
+                elif idx not in direct_dependency_nodes or workspace_only:
                     untrusted = True
+                elif link and (_has_fetch_marker(link) or link.startswith(("file:", "link:"))):
+                    unknown_source = True
                 elif node.value:
                     specifier = _strip_balanced_yaml_scalar(node.value)
                     # 5.x writes a host-prefixed path for such a dependency.
@@ -2296,10 +2344,134 @@ def _extract_pnpm_document_version_info(
                     ):
                         untrusted = True
             stack.extend(index.children.get(idx, ()))
+    if untrusted or (workspace_only and not local_seen):
+        return LockfilePackageVersions(mixed_or_untrusted=True)
     return LockfilePackageVersions(
-        versions=tuple(sorted(versions)), mixed_or_untrusted=untrusted,
+        versions=tuple(sorted(versions - suspect_versions)),
+        mixed_or_untrusted=unknown_source or bool(suspect_versions),
         local=local_seen,
     )
+
+
+def _composer_version_key(version: object) -> tuple[int, ...] | None:
+    """Composer normalizes stable numeric tags to four components."""
+    if not isinstance(version, str) or len(version) > 128 or not re.fullmatch(
+        r"v?[0-9]{1,5}(?:\.[0-9]+){0,3}", version
+    ):
+        return None
+    parts = tuple(int(part) for part in version.removeprefix("v").split("."))
+    return parts + (0,) * (4 - len(parts))
+
+
+def _extract_go_sum_version_info(
+    lockfile: Path, package: str, text: str | None = None
+) -> LockfilePackageVersions:
+    text = _read_lockfile_text(lockfile, text, strict=True)
+    if text is None or "\ufffd" in text:
+        return LockfilePackageVersions(mixed_or_untrusted=True)
+    versions: set[str] = set()
+    untrusted = False
+    for line in text.split("\n"):
+        fields = line.split()
+        if not fields:
+            continue
+        if len(fields) != 3 or not re.fullmatch(r"h1:[a-zA-Z0-9+/]{43}=", fields[2]):
+            untrusted = True
+            continue
+        if fields[0] != package:
+            continue
+        version = fields[1].removesuffix("/go.mod")
+        if _is_exact_registry_version(version, "Go"):
+            versions.add(version)
+        else:
+            untrusted = True
+    return LockfilePackageVersions(tuple(sorted(versions)), untrusted)
+
+
+def _composer_fetch_matches(field: str, fetch: object, package: str, version: str) -> bool:
+    """A supported fetch explicitly names this repository and numeric release tag."""
+    if not isinstance(fetch, dict) or "mirrors" in fetch:
+        return False
+    url = fetch.get("url")
+    if not isinstance(url, str) or not url.isascii():
+        return False
+    key = _composer_version_key(version)
+    if field == "source":
+        return (
+            fetch.get("type") == "git"
+            and url.lower().removesuffix(".git") == f"https://github.com/{package}"
+            and _composer_version_key(fetch.get("reference")) == key
+        )
+    if fetch.get("type") != "zip":
+        return False
+    base, _, tag = url.rpartition("/")
+    if base.lower() == f"https://github.com/{package}/archive/refs/tags" and tag.endswith(".zip"):
+        tag = tag[:-4]
+    elif base.lower() != f"https://api.github.com/repos/{package}/zipball":
+        return False
+    return (
+        _composer_version_key(tag) == key
+        and ("reference" not in fetch or _composer_version_key(fetch["reference"]) == key)
+    )
+
+
+def _composer_repo_names(value: str):
+    """Yield vendor/package pairs from a fetch URL, including hosted git URLs."""
+    for form in _percent_decodings(value):
+        form = form.lower()
+        previous = None
+        for part in re.finditer(r"[a-z0-9_.-]+", form):
+            if previous and form[previous.end():part.start()] == "/":
+                yield previous.group() + "/" + part.group().removesuffix(".git")
+            previous = part
+
+
+def _extract_composer_version_info(
+    lockfile: Path, package: str, text: str | None = None
+) -> LockfilePackageVersions:
+    text = _read_lockfile_text(lockfile, text, strict=True)
+    try:
+        data, duplicate = _load_json(text) if text is not None else (None, False)
+    except (ValueError, RecursionError):
+        data, duplicate = None, False
+    if duplicate or not isinstance(data, dict) or not isinstance(data.get("packages"), list):
+        return LockfilePackageVersions(mixed_or_untrusted=True)
+    versions: set[str] = set()
+    untrusted = False
+    for section in ("packages", "packages-dev"):
+        rows = data.get(section, [])
+        if not isinstance(rows, list):
+            return LockfilePackageVersions(mixed_or_untrusted=True)
+        for row in rows:
+            if not isinstance(row, dict) or not isinstance(row.get("name"), str):
+                untrusted = True
+                continue
+            fetches = [(field, row[field]) for field in ("source", "dist") if field in row]
+            if row["name"].lower() != package:
+                # Mirrors can name a different repository too. Only walk
+                # install sources here, never support URLs or funding links.
+                stack = [fetch for _, fetch in fetches]
+                while stack:
+                    value = stack.pop()
+                    if isinstance(value, dict):
+                        stack.extend(value.values())
+                    elif isinstance(value, list):
+                        stack.extend(value)
+                    elif (isinstance(value, str) and ("/" in value or "%" in value)
+                          and package in _composer_repo_names(value)):
+                        untrusted = True
+                        break
+                continue
+            version = row.get("version")
+            key = _composer_version_key(version)
+            if (key is None or not fetches or row.get("transport-options")
+                    or _composer_version_key(row.get("version_normalized", version)) != key
+                    or not all(_composer_fetch_matches(field, fetch, package, version)
+                               for field, fetch in fetches)):
+                untrusted = True
+            else:
+                versions.add(version)
+    return LockfilePackageVersions(tuple(sorted(versions)), untrusted)
 
 
 def _extract_cargo_lock_version_info(
@@ -2356,6 +2528,9 @@ def _extract_cargo_lock_version_info(
             fields["name"], fields["version"], fields["source"]
         )
         if package not in names:
+            if names and any(source.startswith("git+") and _fetch_names_package(source, package)
+                   for source in sources):
+                untrusted = True
             continue
         if (
             not sources
@@ -2368,9 +2543,6 @@ def _extract_cargo_lock_version_info(
             # (Cargo omits `source` only for path SourceIds). Not a release.
             local_seen = True
             continue
-        for version in version_values:
-            if _is_exact_registry_version(version, "crates.io"):
-                versions.add(version)
         if (
             invalid_identity
             or len(names) != 1
@@ -2380,6 +2552,8 @@ def _extract_cargo_lock_version_info(
             or (sources and not sources[0].startswith(_CARGO_REGISTRY_SOURCE_PREFIXES))
         ):
             untrusted = True
+        else:
+            versions.add(version_values[0])
     return LockfilePackageVersions(
         versions=tuple(sorted(versions)), mixed_or_untrusted=untrusted,
         local=local_seen,
@@ -2439,6 +2613,7 @@ def _extract_gemfile_lock_version_info(
     text = text.replace("\r\n", "\n")
     versions: set[str] = set()
     section: str | None = None
+    untrusted_spec = False
     in_specs = False
     seen_spec = False
     local_seen = False
@@ -2498,12 +2673,14 @@ def _extract_gemfile_lock_version_info(
             local_seen = True
             continue
         if section != "GEM" or not well_formed:
-            # GIT / PATH / plugin specs carry gemspec versions, not releases.
-            return untrusted
+            # One unresolved spec does not invalidate other registry specs.
+            untrusted_spec = True
+            continue
         versions.add(version)
     if section in _GEMFILE_LOCK_SOURCES and not in_specs:
         return untrusted
-    return LockfilePackageVersions(versions=tuple(sorted(versions)), local=local_seen)
+    return LockfilePackageVersions(versions=tuple(sorted(versions)),
+                                  mixed_or_untrusted=untrusted_spec, local=local_seen)
 
 
 _BUNDLER_DEFAULT_GEMSPEC_GLOB = "{,*,*/*}.gemspec"  # Bundler::Source::Path::DEFAULT_GLOB
@@ -2587,8 +2764,8 @@ def _jsonc_to_json(text: str) -> str:
     return out.getvalue()
 
 
-def _load_jsonc(text: str) -> tuple[object, bool]:
-    """Parse JSONC strictly. Returns (data, duplicate_key_seen)."""
+def _load_json(text: str) -> tuple[object, bool]:
+    """Return strict JSON data and whether any key was duplicated."""
     duplicate_key = False
 
     def object_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -2604,11 +2781,15 @@ def _load_jsonc(text: str) -> tuple[object, bool]:
         raise ValueError(f"non-standard JSON constant: {value}")
 
     data = json.loads(
-        _jsonc_to_json(text),
+        text,
         object_pairs_hook=object_pairs,
         parse_constant=reject_constant,
     )
     return data, duplicate_key
+
+
+def _load_jsonc(text: str) -> tuple[object, bool]:
+    return _load_json(_jsonc_to_json(text))
 
 
 def _plain_http_url_path(url: str) -> str | None:
@@ -2755,6 +2936,9 @@ def _url_path_identities(value: str) -> set[str]:
                 # A repository URL `.../owner/<name>.git` (before any ?query / #ref
                 # or pip `@ref`) also names `<name>`; a registry or mirror path never ends so.
                 path = re.split(r"[?#]", cut, maxsplit=1)[0]
+                # A closing YAML single quote can follow the repository stem.
+                # Keep the whole reading too, since apostrophes are legal in URLs.
+                path = re.sub(r"'[:,}\]]*$", "", path)
                 repo_path, _, _ref = path.rpartition("@")  # pip splits `@<ref>` (may hold `/`) last
                 if repo_path[-4:].lower() == ".git":
                     path = repo_path
@@ -3096,6 +3280,11 @@ def _parse_bun_lockb(data: bytes) -> _BunLockb | None:
             record = resolutions_at + resolution_size * index
             tag = data[record]
             url = string_at(data[record + 8:record + 16])
+            if tag in (_BUN_RESOLUTION_GITHUB, _BUN_RESOLUTION_GIT):
+                # Repository stores the owner first, then the repo name or URL.
+                url = string_at(data[record + 16:record + 24])
+                if not url:
+                    return None
             version: str | None = None
             if tag == _BUN_RESOLUTION_NPM:
                 at = record + 16
@@ -3150,6 +3339,11 @@ def _bun_lockb_lines(parsed: _BunLockb) -> list[str]:
     for dependency in parsed.dependencies:
         lines[dependency.name] = None
         lines[dependency.literal] = None
+    # A GitHub record carries a bare repository name; the ordinary path
+    # tokenizer only strips .git when an owner/path component precedes it.
+    for repo in {p.url for p in parsed.packages if p.resolution_tag == _BUN_RESOLUTION_GITHUB}:
+        if repo[-4:].lower() == ".git":
+            lines[repo[:-4]] = None
     return list(lines)
 
 
@@ -3181,6 +3375,11 @@ def _extract_bun_lockb_version_info(
             workspace_record |= record.resolution_tag == _BUN_RESOLUTION_WORKSPACE
             continue
         if record.name != package:
+            if (record.resolution_tag == _BUN_RESOLUTION_GITHUB
+                    and len(record.url) == len(package) + 4
+                    and record.url.startswith(package)
+                    and record.url[-4:].lower() == ".git"):
+                untrusted = True
             if (
                 record.resolution_tag not in _BUN_LOCAL_RESOLUTIONS
                 and record.url not in checked_urls
@@ -3319,153 +3518,232 @@ def _read_lockfile_text(lockfile: Path, text: str | None, *, strict: bool) -> st
         return None
 
 
-def _toml_fetch_identities(*values: object) -> set[str]:
-    """Identities named by a TOML row's fetch fields (source, artifacts).
+# These are fields an installer can use to locate a distribution. A registry
+# index locates the registry itself; its path is not a package identity.
+_PYPI_FETCH_FIELDS = {
+    "Pipfile.lock": ("file", "path", "git", "hg", "svn", "bzr"),
+    "pdm.lock": ("files", "url", "path", "git", "hg", "svn", "bzr"),
+    "pylock.toml": ("wheels", "sdist", "archive", "directory", "vcs"),
+    "uv.lock": ("wheels", "sdist", "source"),
+    "poetry.lock": ("files", "source"),
+}
 
-    A row of another name whose source or artifact names the package is a
-    renamed install, not unrelated metadata (dependency lists are not walked).
-    """
-    names: set[str] = set()
-    stack = list(values)
+
+def _python_lock_records(kind: str, data: object) -> list[tuple[str, dict]] | None:
+    """Return package declarations only for a recognized lockfile layout."""
+    if not isinstance(data, dict):
+        return None
+    if kind == "Pipfile.lock":
+        meta = data.get("_meta")
+        if not isinstance(meta, dict) or type(meta.get("pipfile-spec")) is not int or meta["pipfile-spec"] != 6:
+            return None
+        records = []
+        for category, entries in data.items():
+            if category == "_meta":
+                continue
+            if not isinstance(entries, dict):
+                return None
+            records.extend(entries.items())
+    else:
+        metadata = data.get("metadata", {})
+        if not isinstance(metadata, dict):
+            return None
+        if kind == "uv.lock" and (type(data.get("version")) is not int or data["version"] != 1):
+            return None
+        if kind in ("poetry.lock", "pdm.lock"):
+            poetry = kind == "poetry.lock"
+            generation = metadata.get("lock-version" if poetry else "lock_version")
+            pattern = r"2\.[0-9]+" if poetry else r"4\.[0-9]+\.[0-9]+"
+            if not isinstance(generation, str) or not re.fullmatch(pattern, generation):
+                return None
+        if kind == "pylock.toml" and data.get("lock-version") != "1.0":
+            return None
+        rows = data.get("packages" if kind == "pylock.toml" else "package", [])
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            return None
+        records = [(row.get("name"), row) for row in rows]
+    if any(not isinstance(row, dict) or not isinstance(name, str)
+           or not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?", name)
+           for name, row in records):
+        return None
+    return records
+
+
+def _python_fetch_strings(kind: str, row: dict):
+    stack = []
+    for key in _PYPI_FETCH_FIELDS[kind]:
+        value = row.get(key)
+        if key == "source" and isinstance(value, dict) and value.get("type") == "legacy":
+            continue  # Poetry's registry URL and label are not package identities.
+        stack.append(value)
     while stack:
         value = stack.pop()
         if isinstance(value, dict):
-            stack.extend(value.values())
+            if kind == "pylock.toml":
+                # Revisions, hashes and tool metadata do not name packages.
+                stack.extend(value[k] for k in ("url", "path", "name", "subdirectory") if k in value)
+            else:
+                stack.extend(v for k, v in value.items() if k not in ("hash", "hashes", "registry"))
         elif isinstance(value, list):
             stack.extend(value)
         elif isinstance(value, str):
-            names |= _pypi_line_identities(value)
-    return names
+            yield value
 
 
-def _extract_uv_lock_version_info(
-    lockfile: Path, package: str, text: str | None = None
-) -> LockfilePackageVersions:
-    text = _read_lockfile_text(lockfile, text, strict=True)
-    data = _parse_toml(text) if text is not None else None
-    if (
-        not isinstance(data, dict)
-        or type(data.get("version")) is not int
-        or data.get("version") != 1
-        or not isinstance(data.get("package", []), list)
+def _python_local_dir(path: object) -> bool:
+    if not isinstance(path, str) or "$" in path or "%" in path:
+        return False
+    return path in (".", "./") or _npm_in_tree_folder(path.removeprefix("./"))
+
+
+def _python_local_record(kind: str, row: dict) -> bool:
+    source = row.get("source")
+    if kind == "uv.lock":
+        if not isinstance(source, dict) or len(source) != 1:
+            return False
+        source_kind, path = next(iter(source.items()))
+        return (
+            source_kind in {"directory", "virtual", "editable"} and _python_local_dir(path)
+            and row.get("wheels", []) == [] and "sdist" not in row
+        )
+    if kind == "poetry.lock":
+        return (
+            isinstance(source, dict) and set(source) == {"type", "url"}
+            and source["type"] == "directory" and _python_local_dir(source["url"])
+            and row.get("files", []) == []
+        )
+    # Pipenv's editable path is a directory; a plain path could be an archive.
+    return (kind == "Pipfile.lock" and row.get("editable") is True
+            and set(row) <= {"path", "editable", "extras", "markers"}
+            and _python_local_dir(row.get("path")))
+
+
+def _pypi_index_url(url: object) -> bool:
+    if not isinstance(url, str) or any(ch.isspace() for ch in url):
+        return False
+    try:
+        address = urllib.parse.urlsplit(url)
+        return address.scheme in ("https", "http") and bool(address.hostname)
+    except ValueError:
+        return False
+
+
+def _pipfile_indexes(meta: dict) -> set[str]:
+    indexes: set[str] = set()
+    sources = meta.get("sources")
+    if not isinstance(sources, list):
+        return set()
+    for source in sources:
+        if not isinstance(source, dict):
+            return set()
+        name, url = source.get("name"), source.get("url")
+        if not isinstance(name, str) or not name or name in indexes or not _pypi_index_url(url):
+            return set()
+        indexes.add(name)
+    return indexes
+
+
+def _python_locked_version(kind: str, name: str, row: dict, indexes: set[str]) -> str | None:
+    """Exact registry version, only after this row's source and files agree."""
+    version = row.get("version")
+    if kind == "Pipfile.lock":
+        index = row.get("index")
+        if (
+            not indexes or ("index" in row and (not isinstance(index, str) or index not in indexes))
+            or not isinstance(version, str) or not version.startswith("==")
+            or set(row) - {"version", "hashes", "markers", "extras", "index"}
+        ):
+            return None
+        version = version[2:]
+        return version if _pep440_key(version) is not None else None
+    if _pep440_key(version) is None:
+        return None
+    source = row.get("source")
+    if kind == "uv.lock" and not (
+        isinstance(source, dict) and set(source) == {"registry"} and _pypi_index_url(source["registry"])
     ):
-        return LockfilePackageVersions(mixed_or_untrusted=True)
-    target = _pep503(package)
-    versions: set[str] = set()
-    untrusted = False
-    for row in data.get("package", []):
-        if not isinstance(row, dict) or not isinstance(row.get("name"), str):
-            untrusted = True
-            continue
-        if _pep503(row["name"]) != target:
-            if target in _toml_fetch_identities(
-                row.get("source"), row.get("sdist"), row.get("wheels")
-            ):
-                untrusted = True  # another identity fetching the package
-            continue
-        source = row.get("source")
-        if source in ({"editable": "."}, {"virtual": "."}):
-            continue  # the project root itself, not a fetched release
-        version = row.get("version")
-        if _pep440_key(version) is None:
-            untrusted = True
-            continue
-        versions.add(version)
-        artifacts: list[object] = []
-        if "sdist" in row:
-            artifacts.append(row["sdist"])
+        return None
+    if kind == "poetry.lock" and source is not None and not (
+        isinstance(source, dict) and source.get("type") == "legacy" and _pypi_index_url(source.get("url"))
+    ):
+        return None
+    if kind == "pdm.lock" and set(row).intersection(
+        {"path", "url", "git", "hg", "svn", "bzr", "editable", "ref", "revision", "subdirectory"}
+    ):
+        return None
+    if kind == "pylock.toml" and set(row).intersection({"directory", "vcs", "archive"}):
+        return None
+
+    if kind in ("pylock.toml", "uv.lock"):
         wheels = row.get("wheels", [])
-        if isinstance(wheels, list):
-            artifacts.extend(wheels)
-        else:
-            untrusted = True
-        if (
-            not isinstance(source, dict)
-            or list(source) != ["registry"]
-            or not isinstance(source["registry"], str)
-            or not artifacts
-        ):
-            untrusted = True
-            continue
-        for artifact in artifacts:
-            basename = (
-                _pypi_url_basename(artifact.get("url"))
-                if isinstance(artifact, dict)
-                else None
-            )
-            if basename is None or not _pypi_artifact_matches(
-                basename, package, version
-            ):
-                untrusted = True
-    return LockfilePackageVersions(
-        versions=tuple(sorted(versions)), mixed_or_untrusted=untrusted
-    )
+        if not isinstance(wheels, list):
+            return None
+        files = wheels if "sdist" not in row else [row["sdist"], *wheels]
+    else:
+        files = row.get("files")
+    if not isinstance(files, list) or not files:
+        return None
+    for entry in files:
+        if not isinstance(entry, dict) or "path" in entry:
+            return None
+        if kind == "poetry.lock" and "file" not in entry:
+            return None
+        filename = entry.get("name" if kind == "pylock.toml" else "file")
+        if "url" in entry:
+            basename = _pypi_url_basename(entry["url"])
+            if basename is None or (filename is not None and basename != filename):
+                return None
+            filename = basename
+        elif kind in ("uv.lock", "pylock.toml"):
+            return None
+        if not isinstance(filename, str) or not _pypi_artifact_matches(filename, name, version):
+            return None
+    return version
 
 
-def _extract_poetry_lock_version_info(
+def _python_lock_document(kind: str, text: str) -> object | None:
+    if kind != "Pipfile.lock":
+        return _parse_toml(text)
+    try:
+        data, duplicate = _load_json(text)
+    except (ValueError, RecursionError):
+        return None
+    return None if duplicate else data
+
+
+def _extract_python_lock_version_info(
     lockfile: Path, package: str, text: str | None = None
 ) -> LockfilePackageVersions:
+    kind = _lockfile_kind(lockfile)
     text = _read_lockfile_text(lockfile, text, strict=True)
-    data = _parse_toml(text) if text is not None else None
-    metadata = data.get("metadata") if isinstance(data, dict) else None
-    lock_version = (
-        metadata.get("lock-version") if isinstance(metadata, dict) else None
-    )
-    if (
-        not isinstance(lock_version, str)
-        or re.fullmatch(r"2\.[0-9]+", lock_version) is None
-        or not isinstance(data.get("package", []), list)
-    ):
-        # Poetry 1.x lockfiles keep files in a global table; not supported.
+    if text is None or kind not in _PYPI_FETCH_FIELDS:
         return LockfilePackageVersions(mixed_or_untrusted=True)
+    data = _python_lock_document(kind, text)
+    records = _python_lock_records(kind, data)
+    if records is None:
+        return LockfilePackageVersions(mixed_or_untrusted=True)
+    indexes = _pipfile_indexes(data["_meta"]) if kind == "Pipfile.lock" else set()
     target = _pep503(package)
     versions: set[str] = set()
-    untrusted = False
-    for row in data.get("package", []):
-        if not isinstance(row, dict) or not isinstance(row.get("name"), str):
-            untrusted = True
-            continue
-        if _pep503(row["name"]) != target:
-            if target in _toml_fetch_identities(row.get("source"), row.get("files")):
-                untrusted = True  # another identity fetching the package
-            continue
-        version = row.get("version")
-        if _pep440_key(version) is None:
-            untrusted = True
-            continue
-        versions.add(version)
-        source = row.get("source")
-        files = row.get("files")
-        if (
-            (source is not None and not (
-                isinstance(source, dict) and source.get("type") == "legacy"
-            ))
-            or not isinstance(files, list)
-            or not files
-        ):
-            # Poetry records a source table for every non-PyPI package:
-            # directory/git/file/url dependencies cannot vouch for a release.
-            untrusted = True
-            continue
-        for entry in files:
-            name = entry.get("file") if isinstance(entry, dict) else None
-            if not isinstance(name, str) or not _pypi_artifact_matches(
-                name, package, version
-            ):
+    untrusted = local = False
+    for name, row in records:
+        if _pep503(name) != target:
+            if any(target in _pypi_line_identities(s) for s in _python_fetch_strings(kind, row)):
                 untrusted = True
-                continue
-            if "url" in entry and _pypi_url_basename(entry["url"]) != name:
+        elif _python_local_record(kind, row):
+            local = True
+        else:
+            version = _python_locked_version(kind, name, row, indexes)
+            if version is None:
                 untrusted = True
-    return LockfilePackageVersions(
-        versions=tuple(sorted(versions)), mixed_or_untrusted=untrusted
-    )
+            else:
+                versions.add(version)
+    return LockfilePackageVersions(tuple(sorted(versions)), untrusted, local)
 
 
-_REQUIREMENT_PIN_RE = re.compile(
-    r"(?P<name>[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*"
-    r"(?:\[[A-Za-z0-9._,\s-]*\]\s*)?"
-    r"==\s*(?P<version>[^\s;]+)(?P<rest>.*)",
-    re.DOTALL,
+_REQUIREMENT_NAME_RE = re.compile(
+    r"(?P<name>[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)"
+    r"(?:\s*\[[A-Za-z0-9._,\s-]*\])?"
 )
 _REQUIREMENT_HASH_RE = re.compile(r"--hash=[A-Za-z0-9]+:[0-9A-Fa-f]+")
 
@@ -3487,15 +3765,48 @@ def _strip_pip_comment(line: str) -> str:
 _REQUIREMENTS_CACHE: dict[int, tuple[str, list[tuple[int, str, frozenset[str]]]]] = {}
 
 
+def _pip_index_options(line: str) -> tuple[str, list[str]]:
+    """Remove recognized index settings from the install-bearing text of a pip line."""
+    # Like pip's break_args_options, shell-split only the option suffix.
+    if "-i" not in line and "--extra-index-url" not in line:
+        return line, []
+    start = re.search(r"(?:^| )(?=-)", line)
+    if start is None:
+        return line, []
+    try:
+        words = iter(_shell_split(line[start.end():]))
+        kept = [line[:start.start()]]
+        urls = []
+        for word in words:
+            flag, equals, value = word.partition("=")
+            if flag in ("--index-url", "--extra-index-url", "-i", "--trusted-host"):
+                argument = value if equals else next(words)
+                if flag != "--trusted-host":
+                    urls.append(argument)
+            elif word.startswith("-i") and len(word) > 2:
+                urls.append(word[2:])
+            else:
+                kept.append(word)
+                # Preserve an install source or include and its entire argument,
+                # even when that argument happens to look like an index option.
+                if word in ("-e", "--editable", "-f", "--find-links", "-r", "--requirement",
+                            "-c", "--constraint", "--config-settings", "--hash"):
+                    kept.append(next(words))
+    except (ValueError, StopIteration):
+        return line, []
+    return (" ".join(kept).strip(), urls) if urls else (line, [])
+
+
 def _requirements_index(text: str) -> list[tuple[int, str, frozenset[str]]]:
     """Logical lines with the PEP 503 identities each could install, per text."""
     cached = _REQUIREMENTS_CACHE.get(id(text))
     if cached is not None and cached[0] is text:
         return cached[1]
-    index = [
-        (line_no, line, frozenset(_pypi_line_identities(line)))
-        for line_no, line in _pip_logical_lines(text)
-    ]
+    index = []
+    for line_no, line in _pip_logical_lines(text):
+        requirement, _ = _pip_index_options(line)
+        if requirement:
+            index.append((line_no, requirement, frozenset(_pypi_line_identities(requirement))))
     if len(_REQUIREMENTS_CACHE) >= 8:
         _REQUIREMENTS_CACHE.clear()
     _REQUIREMENTS_CACHE[id(text)] = (text, index)
@@ -3582,6 +3893,101 @@ def _pypi_line_identities(line: str) -> set[str]:
     return names
 
 
+def _pyproject_dependencies(document: dict) -> tuple[list[str], list[str]]:
+    """Read static dependency declarations and index URLs from their tables."""
+    project = document.get("project", {})
+    tools = document.get("tool", {})
+    uv = tools.get("uv", {})
+    pdm = tools.get("pdm", {})
+    poetry = tools.get("poetry", {})
+    arrays = [
+        project.get("dependencies", []),
+        document.get("build-system", {}).get("requires", []),
+        *project.get("optional-dependencies", {}).values(),
+        *document.get("dependency-groups", {}).values(),
+        *pdm.get("dev-dependencies", {}).values(),
+        *(uv.get(field, []) for field in (
+            "dev-dependencies", "override-dependencies", "constraint-dependencies",
+            "build-constraint-dependencies",
+        )),
+    ]
+    declarations = []
+    for group in arrays:
+        if not isinstance(group, list):
+            raise ValueError("expected dependency array")
+        for item in group:
+            if isinstance(item, str):
+                declarations.append(item.strip())
+            elif not (isinstance(item, dict) and set(item) == {"include-group"}
+                      and isinstance(item["include-group"], str)):
+                raise ValueError("invalid dependency declaration")
+            # All declared groups are scanned, including every include-group target.
+
+    maps = [
+        poetry.get("dependencies", {}), poetry.get("dev-dependencies", {}),
+        *(group.get("dependencies", {}) for group in poetry.get("group", {}).values()),
+    ]
+    maps = [(mapping, "poetry") for mapping in maps]
+    maps.extend(((pdm.get("resolution", {}).get("overrides", {}), "pdm"),
+                 (uv.get("sources", {}), "uv")))
+    for mapping, manager in maps:
+        for name, entries in mapping.items():
+            if name == "python" and manager == "poetry":
+                continue  # Poetry's interpreter constraint
+            for item in entries if isinstance(entries, list) else [entries]:
+                if isinstance(item, dict):
+                    sources = [item[key] for key in ("git", "url", "path", "file") if key in item]
+                    if sources:
+                        declarations.extend(f"{name} @ {source}" for source in sources)
+                        continue
+                    if manager == "uv" and ("index" in item or item.get("workspace") is True):
+                        continue  # index selection and workspace bindings do not declare a release
+                    item = item.get("version", "")
+                spec = item.strip() if isinstance(item, str) else ""
+                if _pep440_key(spec) is not None:
+                    spec = "==" + spec
+                declarations.append(f"{name} {spec}".strip())
+    indexes = [
+        source["url"]
+        for table, field in ((pdm, "source"), (poetry, "source"), (uv, "index"))
+        for source in table.get(field, [])
+        if isinstance(source, dict) and isinstance(source.get("url"), str)
+    ]
+    return declarations, indexes
+
+
+def _project_requirement_identity(line: str) -> str:
+    """A named requirement installs its distribution; a URL may rename an artifact."""
+    match = _REQUIREMENT_NAME_RE.match(line)
+    if match:
+        rest = line[match.end():].strip()
+        if rest.startswith("@"):
+            # PEP 508 delimits a URL with whitespace. A semicolon inside the
+            # URL belongs to the source; extras and a following marker do not.
+            url = rest[1:].lstrip().split(maxsplit=1)
+            return f"{match['name']} @ {url[0]}" if url else match["name"]
+        if not rest or rest.startswith((";", "=", "<", ">", "!", "~", "(", "^", "*")):
+            return match["name"]
+    return line
+
+
+def _extract_pyproject_version_info(
+    lockfile: Path, package: str, text: str | None = None
+) -> LockfilePackageVersions:
+    text = _read_lockfile_text(lockfile, text, strict=True)
+    document = _parse_toml(text) if text is not None else None
+    if not isinstance(document, dict):
+        return LockfilePackageVersions(mixed_or_untrusted=True)
+    try:
+        declarations, _ = _pyproject_dependencies(document)
+    except (AttributeError, TypeError, ValueError):
+        return LockfilePackageVersions(mixed_or_untrusted=True)
+    return _requirement_versions(package, (
+        (0, line, _pypi_line_identities(_project_requirement_identity(line)))
+        for line in declarations
+    ))
+
+
 def _extract_requirements_version_info(
     lockfile: Path, package: str, text: str | None = None
 ) -> LockfilePackageVersions:
@@ -3590,39 +3996,105 @@ def _extract_requirements_version_info(
         # Not valid UTF-8: pip falls back to the locale codec, whose line
         # breaks (latin-1 `\x85` is NEL) can differ from what was read here.
         return LockfilePackageVersions(mixed_or_untrusted=True)
+    return _requirement_versions(package, _requirements_index(text))
+
+
+def _requirement_versions(package: str, declarations) -> LockfilePackageVersions:
     target = _pep503(package)
     versions: set[str] = set()
+    ranges: set[str] = set()
     untrusted = False
-    for _line_no, line, identities in _requirements_index(text):
+    for _line_no, line, identities in declarations:
         if target not in identities:
             continue
-        match = _REQUIREMENT_PIN_RE.fullmatch(line)
-        if (
-            match is None
-            or "${" in line
-            or _pep503(match.group("name")) != target
-            or _pep440_key(match.group("version")) is None
-        ):
-            # Any other declaration naming the package (range, bare name, URL,
-            # editable/VCS, env substitution) does not pin a release.
+        match = _REQUIREMENT_NAME_RE.match(line)
+        if match is None or "${" in line or _pep503(match["name"]) != target:
             untrusted = True
             continue
-        rest = match.group("rest")
-        marker, options = rest, ""
-        option_at = re.search(r"(?:^|\s)--?[A-Za-z]", rest)
-        if option_at is not None:
-            marker, options = rest[: option_at.start()], rest[option_at.start():]
-        marker = marker.strip()
-        if (marker and not marker.startswith(";")) or not all(
-            _REQUIREMENT_HASH_RE.fullmatch(option)
-            for option in options.split()
-        ):
+        rest = line[match.end():]
+        option = re.search(r"(?:^|\s)--?[A-Za-z]", rest)
+        if option:
+            hashes = rest[option.start():].split()
+            if not all(_REQUIREMENT_HASH_RE.fullmatch(v) for v in hashes):
+                untrusted = True
+                continue
+            rest = rest[:option.start()]
+        spec = rest.partition(";")[0].strip()
+        if spec.startswith("(") and spec.endswith(")"):
+            spec = spec[1:-1].strip()
+        pin = spec[2:].strip() if spec.startswith("==") else None
+        if _pep440_key(pin) is not None:
+            versions.add(pin)
+        elif (spec.startswith(("<", ">", "!", "=", "~")) and len(spec) <= 512
+              and len(ranges) < _VERSION_EXTRACTION_LIMIT_PER_LOCKFILE):
+            # Bound the later cross-product with the denied releases.
+            ranges.add(spec)
+        else:
             untrusted = True
-            continue
-        versions.add(match.group("version"))
     return LockfilePackageVersions(
-        versions=tuple(sorted(versions)), mixed_or_untrusted=untrusted
+        tuple(sorted(versions)), untrusted, ranges=tuple(sorted(ranges))
     )
+
+
+def _pep440_suffix_order(pre, post, dev) -> tuple:
+    # 1.devN < 1aN < 1bN < 1rcN < 1 < 1.postN. A dev suffix
+    # on any of the latter release types sorts before the same type without it.
+    if pre is None:
+        stage = -1 if post is None and dev is not None else 3
+        number = 0
+    else:
+        stage = {"a": 0, "b": 1, "rc": 2}[pre[0]]
+        number = pre[1]
+    return stage, number, -1 if post is None else post, float("inf") if dev is None else dev
+
+
+def _pypi_range_excludes(spec: str, denied: str) -> bool:
+    """Prove exclusion by a PEP 440 conjunction of ordinary release bounds.
+
+    Compare public versions with zero padding; a strict bound conservatively
+    admits any same-base pre/post release that passes the ordinary ordering.
+    Unsupported clauses keep the whole declaration unverified.
+    """
+    candidate = _pep440_parts(denied)
+    if candidate is None:
+        return False
+    excluded = False
+    for clause in spec.split(","):
+        match = re.fullmatch(r"(==|!=|~=|<=|>=|<|>)\s*(\S+)", clause.strip())
+        if match is None:
+            return False
+        op, value = match.groups()
+        prefix = value.endswith(".*")
+        bound = _pep440_parts(value[:-2] if prefix else value)
+        if bound is None:
+            return False
+        epoch, release, pre, post, dev = bound
+        length = max(len(release), len(candidate[1]))
+        left = (candidate[0], candidate[1] + (0,) * (length - len(candidate[1])))
+        right = (epoch, release + (0,) * (length - len(release)))
+        left += (_pep440_suffix_order(*candidate[2:]),)
+        right += (_pep440_suffix_order(pre, post, dev),)
+        same = left == right
+        if prefix:
+            if op not in {"==", "!="} or (pre, post, dev) != (None, None, None):
+                return False
+            same = left[0] == epoch and left[1][:len(release)] == release
+        if op == "==":
+            excluded |= not same
+        elif op == "!=":
+            excluded |= same
+        elif op in ("<", "<="):
+            excluded |= left > right or (same and op == "<")
+        elif op in (">", ">="):
+            excluded |= left < right or (same and op == ">")
+        else:  # ~= X.Y.Z implies >= X.Y.Z and == X.Y.*
+            if len(release) < 2:
+                return False
+            excluded |= (
+                left < right or left[0] != epoch
+                or left[1][:len(release) - 1] != release[:-1]
+            )
+    return excluded
 
 
 def _env_builds_directive(line: str) -> bool:
@@ -3972,8 +4444,10 @@ _LOCKFILE_VERSION_EXTRACTORS: dict[
     "bun.lock": _extract_bun_lock_version_info,
     "bun.lockb": _extract_bun_lockb_version_info,
     "Cargo.lock": _extract_cargo_lock_version_info,
-    "uv.lock": _extract_uv_lock_version_info,
-    "poetry.lock": _extract_poetry_lock_version_info,
+    "go.sum": _extract_go_sum_version_info,
+    "composer.lock": _extract_composer_version_info,
+    **{kind: _extract_python_lock_version_info for kind in _PYPI_FETCH_FIELDS},
+    "pyproject.toml": _extract_pyproject_version_info,
     "requirements.txt": _extract_requirements_version_info,
     "Gemfile.lock": _extract_gemfile_lock_version_info,
 }
@@ -3982,7 +4456,7 @@ assert set(_LOCKFILE_VERSION_EXTRACTORS) == set(_LOCKFILE_POLICY_ECOSYSTEMS)
 # these are re-parsed for a package-wide hit.
 _OWN_PACKAGE_LOCKFILE_KINDS = frozenset({
     "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb",
-    "Cargo.lock", "Gemfile.lock",
+    "Cargo.lock", "Gemfile.lock", "uv.lock", "poetry.lock", "Pipfile.lock",
 })
 _IOC_VERSION_ECOSYSTEMS = frozenset(_LOCKFILE_POLICY_ECOSYSTEMS.values())
 
@@ -4326,6 +4800,10 @@ def _has_unsupported_identity_encoding(lockfile_name: str, text: str) -> bool:
             yarn_classic=lockfile_name == "yarn.lock"
             and _YARN_BERRY_METADATA_RE.search(text) is None,
         )
+    if lockfile_name == "pyproject.toml" and tomllib is None:
+        # A Unicode/hex escape or a multiline join can spell an identity with
+        # no raw token to match. Ordinary literal regexes need no decoding.
+        return re.search(r"\\(?:[uUx]|[ \t]*(?:\r?\n|$))", text) is not None
     if lockfile_name in _TOML_LOCKFILES:
         # Without tomllib, only raw text is scanned. Any escape that can spell
         # a letter (`\u`, `\U`, TOML 1.1 `\x`) or a line-ending backslash
@@ -4407,7 +4885,9 @@ def _yaml_scalar_text(value: str) -> str:
     return value if comment == -1 else value[:comment].rstrip()
 
 
-def _remote_fetch_source(value: str) -> tuple[str, str] | None:
+def _remote_fetch_source(
+    value: str, default_hosts: frozenset[str] = _DEFAULT_NPM_REGISTRY_HOSTS
+) -> tuple[str, str] | None:
     """(host label, url) when a fetch field's URL is outside the default
     registries.
 
@@ -4441,7 +4921,7 @@ def _remote_fetch_source(value: str) -> tuple[str, str] | None:
         or (value[stop] == "\\" and scheme in _URL_SPECIAL_SCHEMES)
     )
     host = _HOST_RE.match(value[after:stop].rsplit("@", 1)[-1]).group().lower()
-    if terminated and scheme == "https" and host in _DEFAULT_NPM_REGISTRY_HOSTS:
+    if terminated and scheme == "https" and host in default_hosts:
         return None
     label = (_display_safe(host) or "(no host)") if terminated else "(host not shown)"
     if scheme != "https":
@@ -4463,7 +4943,7 @@ def ioc_grep(
     version evidence for later conservative classification. `unreadable` lists
     discovered lockfiles that could not be read; the caller FAILS CLOSED on
     those because an unscanned lockfile prevents certifying the repo clean.
-    When `remote_sources` is given, it is filled with the npm-family fetch
+    When `remote_sources` is given, it is filled with PyPI index and npm-family fetch
     URLs on non-default hosts ({host label: {lockfile: {url}}}) for the
     non-gating registry-host advisory.
 
@@ -4647,15 +5127,15 @@ def ioc_grep(
                 # exact extractor can recover the original bytes later.
                 text = raw.decode("latin-1")
             else:
-                strict = kind in _JSON_LOCKFILES or kind in _JSONC_LOCKFILES
+                strict = kind in _JSON_LOCKFILES or kind in _JSONC_LOCKFILES or kind in _TOML_LOCKFILES
                 text = raw.decode("utf-8", errors="strict" if strict else "replace")
         except (OSError, UnicodeError):
             unreadable.append(lf)
             continue
-        is_pypi = kind in _PYPI_LOCKFILES
-        is_npm = _LOCKFILE_POLICY_ECOSYSTEMS.get(kind) == "npm"
+        scope_ecosystem = _LOCKFILE_POLICY_ECOSYSTEMS.get(kind)
+        is_pypi = scope_ecosystem == "PyPI"
+        is_npm = scope_ecosystem == "npm"
         foreign_codec = kind == "requirements.txt" and _requirements_foreign_codec(raw)
-        scope_ecosystem = _LOCKFILE_SCOPE_ECOSYSTEMS.get(kind)
         recorded_in_file: set[str] = set()
         if kind == "requirements.txt" and not foreign_codec:
             follow_includes(lf, text, raw)
@@ -4664,16 +5144,18 @@ def ioc_grep(
             """Record one fetch field's URL for the registry-host advisory."""
             if (
                 remote_sources is None
-                or not is_npm
+                or not (is_npm or is_pypi)
                 or "://" not in _canonical_url_text(value)
             ):
                 return
-            source = _remote_fetch_source(value)
+            source = _remote_fetch_source(
+                value, frozenset({"pypi.org"}) if is_pypi else _DEFAULT_NPM_REGISTRY_HOSTS
+            )
             if source is not None:
                 label, url = source
                 remote_sources.setdefault(label, {}).setdefault(lf, set()).add(url)
 
-        def record_candidates(value: str, line_no: int) -> None:
+        def record_candidates(value: str, line_no: int, *, exact=()) -> None:
             # npm-family managers download recorded tarball URLs verbatim and
             # registries percent-decode paths, so `%6beyv` must still surface
             # `keyv`, and URL credentials must not hide the path.
@@ -4691,14 +5173,20 @@ def ioc_grep(
                 candidates = itertools.chain(
                     candidates, sorted(_pypi_artifact_names(value))
                 )
-            if (is_npm or is_pypi) and ":" in value:
+            cargo_git = kind == "Cargo.lock" and "git+" in value
+            if (is_npm or is_pypi or cargo_git) and ":" in value:
                 # `_url_path_identities` checks each normalized form (a tab
                 # inside `https:\t//` is dropped by URL parsers); a pip VCS URL's
                 # credentials or port must not hide its repository either.
                 candidates = itertools.chain(
-                    candidates, sorted(_url_path_identities(value))
+                    candidates, sorted(_url_path_identities(
+                        _GIT_HOST_OWNER_RE.sub(r"\1_", value) if cargo_git else value
+                    ))
                 )
-            for cand in candidates:
+            if kind == "composer.lock":
+                exact = (name for name in exact if name in iocs and
+                         "Packagist" in iocs[name].version_evidence)
+            for cand in itertools.chain(candidates, exact):
                 matches = [cand] if cand in iocs else []
                 if is_pypi:
                     matches.extend(
@@ -4720,9 +5208,11 @@ def ioc_grep(
                         affected_set_complete=entry.affected_set_complete,
                         lockfile_text=text,
                         lockfile_kind=kind,
+                        version_unverified=bool(unsupported_encoding and entry.version_evidence.get(scope_ecosystem)),
                     ))
                     recorded_in_file.add(matched)
 
+        unsupported_encoding = foreign_codec or _has_unsupported_identity_encoding(kind, text)
         if kind == "bun.lockb":
             parsed = _parse_bun_lockb(raw)
             if parsed is None:
@@ -4745,11 +5235,71 @@ def ioc_grep(
                 note_sources(url)
             continue
 
-        unsupported_encoding = foreign_codec or _has_unsupported_identity_encoding(
-            kind, text
-        )
+        if kind in _PYPI_FETCH_FIELDS and (kind == "Pipfile.lock" or tomllib is not None):
+            document = _python_lock_document(kind, text)
+            records = _python_lock_records(kind, document)
+            precise = kind in ("Pipfile.lock", "pylock.toml", "pdm.lock")
+            if records is None:
+                # Fall through to the raw/decoded scan for any identifiable hits.
+                if precise and document is not None:
+                    unreadable.append(lf)
+            else:
+                if kind == "Pipfile.lock":
+                    sources = document["_meta"].get("sources")
+                    if isinstance(sources, list):
+                        for source in sources:
+                            if isinstance(source, dict) and isinstance(source.get("url"), str):
+                                note_sources(source["url"])
+                for name, row in records:
+                    source = row.get("source")
+                    url = row.get("index") if kind == "pylock.toml" else None
+                    if isinstance(source, dict):
+                        if kind == "uv.lock":
+                            url = source.get("registry")
+                        elif kind == "poetry.lock" and source.get("type") == "legacy":
+                            url = source.get("url")
+                    if isinstance(url, str):
+                        note_sources(url)
+                    if precise:
+                        record_candidates(name, 0)
+                        for value in _python_fetch_strings(kind, row):
+                            record_candidates(value, 0)
+                if precise:
+                    continue
+        if kind == "pyproject.toml" and tomllib is not None:
+            document = _parse_toml(text)
+            if not isinstance(document, dict) or "\ufffd" in text:
+                unreadable.append(lf)
+                continue
+            try:
+                declarations, indexes = _pyproject_dependencies(document)
+            except (AttributeError, TypeError, ValueError):
+                unreadable.append(lf)
+                continue
+            for line in declarations:
+                record_candidates(_project_requirement_identity(line), 0)
+            for url in indexes:
+                note_sources(url)
+            continue
+        if kind == "requirements.txt" and not unsupported_encoding and "\ufffd" not in text:
+            # An index option names a repository, never a distribution. Includes
+            # were already followed above, from the unfiltered logical lines.
+            for line_no, line in _pip_logical_lines(text):
+                requirement, indexes = _pip_index_options(line)
+                if requirement:
+                    record_candidates(requirement, line_no)
+                for index_url in indexes:
+                    note_sources(index_url)
+            continue
         for line_no, line in enumerate(text.splitlines(), start=1):
-            record_candidates(line, line_no)
+            # Go module paths are whole, case-sensitive fields. A tokenizer
+            # for npm paths can split a valid '~' or trim 'node_modules/'.
+            module = line.split(maxsplit=1)[:1] if kind == "go.sum" else ()
+            record_candidates(line, line_no, exact=module)
+            if kind == "pyproject.toml" and tomllib is None and "\\" in line:
+                # A basic-string escape can create a boundary before the name
+                # (e.g. a leading escaped tab). Keep the literal reading above.
+                record_candidates(re.sub(r"\\[btnfre]", " ", line), line_no)
             if (
                 kind == "yarn.lock"
                 and not unsupported_encoding
@@ -4821,24 +5371,11 @@ def ioc_grep(
                     record_candidates(string, 0)
 
         if kind in _JSON_LOCKFILES or kind in _JSONC_LOCKFILES:
-            duplicate_key = False
-
-            def object_pairs(
-                pairs: list[tuple[str, object]],
-            ) -> dict[str, object]:
-                nonlocal duplicate_key
-                result: dict[str, object] = {}
-                for key, value in pairs:
-                    if key in result:
-                        duplicate_key = True
-                    result[key] = value
-                return result
-
             try:
                 if kind in _JSONC_LOCKFILES:
                     decoded, duplicate_key = _load_jsonc(text)
                 else:
-                    decoded = json.loads(text, object_pairs_hook=object_pairs)
+                    decoded, duplicate_key = _load_json(text)
             except (ValueError, RecursionError):
                 # Raw scanning still gets to surface a definitive hit first, but
                 # malformed structured input cannot be certified clean: escaped
@@ -4854,7 +5391,7 @@ def ioc_grep(
                 if isinstance(value, dict):
                     stack.extend(value.values())
                     strings = value.keys()
-                    if kind not in _JSONC_LOCKFILES:
+                    if kind == "package-lock.json":
                         # package-lock: only fetch fields, not funding/repo
                         # metadata URLs.
                         for field_name in ("resolved", "version"):
@@ -4873,7 +5410,14 @@ def ioc_grep(
                 for string in strings:
                     # Decoded JSON may reveal `ke\u0079v` as `keyv`. Only add
                     # aggregate evidence for identities raw text did not expose.
-                    record_candidates(string, 0)
+                    exact = ()
+                    if kind == "composer.lock":
+                        # Composer lowercases package names. Its source/dist
+                        # URLs can also name a repository under an alias.
+                        exact = (string.lower(),)
+                        if "/" in string or "%" in string:
+                            exact = itertools.chain(exact, _composer_repo_names(string))
+                    record_candidates(string, 0, exact=exact)
     return hits, unreadable
 
 
@@ -4963,28 +5507,16 @@ def classify_ioc_hits(
         if extraction_count > _VERSION_EXTRACTION_LIMIT_PER_LOCKFILE:
             # Refuse rather than perform attacker-amplified reparsing or clear a
             # candidate whose exact version was not established within budget.
-            classified.append(replace(hit, version_unverified=True))
+            classified.append(replace(hit, version_unverified=True, ecosystem=ecosystem))
             continue
 
         version_info = _extract_lockfile_version_info(
             hit.lockfile, hit.ioc, hit.lockfile_text, kind
         )
-        if version_info.mixed_or_untrusted:
-            # Fail closed, and report it as unverified: this lockfile's locked
-            # release of the package could not be established.
-            classified.append(replace(hit, version_unverified=True))
-            continue
-        if not version_info.versions:
-            # The exact extractor found no installed package record. The grep
-            # match came from non-install metadata such as a peer-dependency
-            # key, so there is no release to compare with the denylist.
-            if version_info.local:
-                note_own(hit)
-            continue
-
         # PEP 440 / Gem::Version equality where the ecosystem defines it:
         # `1.82.7.0` is the denied PyPI 1.82.7, `1.1.3.0` the denied gem 1.1.3.
-        version_key = {"PyPI": _pep440_key, "RubyGems": _gem_version_key}.get(
+        version_key = {"PyPI": _pep440_key, "RubyGems": _gem_version_key,
+                       "Packagist": _composer_version_key}.get(
             ecosystem or "", str
         )
         locked = {version_key(version) for version in version_info.versions}
@@ -4993,7 +5525,7 @@ def classify_ioc_hits(
             for version, line_no in evidence
             if version_key(version) in locked
         ]
-        if matched:
+        if matched and not hit.version_unverified:
             for version, line_no in matched:
                 classified.append(replace(
                     hit,
@@ -5006,15 +5538,26 @@ def classify_ioc_hits(
                 ))
             continue
 
-        if use_osv:
+        unresolved = version_info.mixed_or_untrusted or (hit.version_unverified and bool(matched)) or any(
+            not _pypi_range_excludes(spec, version)
+            for spec in version_info.ranges for version, _ in evidence
+        )
+        if not unresolved and version_info.local and not version_info.versions and not version_info.ranges:
+            note_own(hit)
+
+        if use_osv and not hit.version_unverified:
             for version in version_info.versions:
                 if ecosystem == "PyPI":
                     # Query the canonical spelling, not the lockfile's.
                     version = _pep440_canonical(version) or version
-                result = query(hit.ioc, ecosystem or "", version)
+                query_version = version
+                if ecosystem in ("Go", "Packagist"):
+                    query_version = version.removeprefix("v")
+                result = query(hit.ioc, ecosystem or "", query_version)
                 if result.status == "success" and _has_malicious_osv_family(
                     result.vulns
                 ):
+                    unresolved = False
                     classified.append(replace(
                         hit,
                         lockfile_line_no=0,
@@ -5023,6 +5566,9 @@ def classify_ioc_hits(
                         verification="osv-malicious-version-match",
                         whole_file_kind="osv-version-pair",
                     ))
+        if unresolved:
+            classified.append(replace(hit, version_unverified=True, ecosystem=ecosystem,
+                                      diagnostic=version_info.diagnostic))
     return classified
 
 
@@ -5091,8 +5637,8 @@ def main() -> int:
     if remote_sources:
         # Non-gating: a denylist cannot judge what an arbitrary host serves.
         print(
-            "ioc_scan: NOTE (non-gating) — npm-family lockfiles fetch packages "
-            "from outside the default registries. The IoC list cannot vouch "
+            "ioc_scan: NOTE (non-gating) — dependency sources outside the default "
+            "npm or PyPI registries. The IoC list cannot vouch "
             "for what these hosts serve, and a hand-edited lockfile can point "
             "any package at them; confirm each host is expected before "
             "installing:",
@@ -5156,9 +5702,10 @@ def main() -> int:
     # HALT). Both exit 2 (hit) and exit 3 (couldn't fully scan) stop prep.
     if hits:
         print("=" * 72, file=sys.stderr)
-        print("MALICIOUS DEPENDENCY DETECTED — DO NOT PROCEED", file=sys.stderr)
-        print("This repo declares a known-malicious package in a lockfile.",
-              file=sys.stderr)
+        if all(hit.version_unverified for hit in hits):
+            print("DEPENDENCY VERSION UNVERIFIED — DO NOT PROCEED", file=sys.stderr)
+        else:
+            print("MALICIOUS DEPENDENCY DETECTED — DO NOT PROCEED", file=sys.stderr)
         print("Treat the repo as hostile; do not open it before going on.",
               file=sys.stderr)
         print("=" * 72, file=sys.stderr)
@@ -5194,8 +5741,9 @@ def main() -> int:
                     file=sys.stderr,
                 )
             else:
+                label = "UNVERIFIED" if hit.version_unverified else "HIT"
                 print(
-                    f"  HIT: {hit.ioc}  in  {rel}:{hit.lockfile_line_no}",
+                    f"  {label}: {hit.ioc}  in  {rel}:{hit.lockfile_line_no}",
                     file=sys.stderr,
                 )
                 if hit.versions or hit.verification != "name-only":
@@ -5207,11 +5755,10 @@ def main() -> int:
                         file=sys.stderr,
                     )
                 if hit.version_unverified:
-                    print(
-                        "       VERSION UNVERIFIED: the locked release could not "
-                        "be checked against the listed versions",
-                        file=sys.stderr,
-                    )
+                    listed = ", ".join(v for v, _ in hit.version_evidence[hit.ecosystem])
+                    reason = hit.diagnostic or "could not verify the recorded release"
+                    print(f"       VERSION UNVERIFIED: {reason}. Listed {hit.ecosystem} "
+                          f"releases: {listed}", file=sys.stderr)
         return 2
 
     # Discovered lockfiles we could not actually scan (unreadable, or a symlink we

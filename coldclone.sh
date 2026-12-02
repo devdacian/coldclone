@@ -318,7 +318,7 @@ cmd_fetch() {
 }
 
 cmd_scan() {
-  # Known-malicious-dependency tripwire — greps lockfiles only (no execution),
+  # Known-malicious-dependency tripwire — reads dependency manifests and lockfiles (no execution),
   # so it is safe on an untrusted tree. Runs FIRST in prep, before sanitize, so
   # a repo declaring a confirmed-malicious package is caught up front.
   # Exit 2 = hit -> HALT prep; exit 0/1 = no hit (1 also warns the list is stale).
@@ -330,7 +330,7 @@ cmd_scan() {
   python3 "$IOC_SCANNER" "$repo" || rc=$?
   case "$rc" in
     0|1) ;;  # no malicious dependency found (1 = clean-but-stale-list warning); proceed
-    2) die "REFUSE: $repo declares a KNOWN-MALICIOUS dependency (see above). Treat the repo as hostile. It has NOT been moved into any isolation environment; inspect it only inside your isolation environment if you consciously choose to." ;;
+    2) die "REFUSE: $repo did not pass the dependency check (see the scanner report above). Treat the repo as hostile. It has NOT been moved into any isolation environment; inspect it only inside your isolation environment if you consciously choose to." ;;
     3) die2 "REFUSE: the IoC gate could NOT run on $repo (see the scanner diagnostic above for the specific cause). Failing CLOSED: fix the gate before proceeding. The repo has NOT been moved into any isolation environment." ;;
     *) die "scan errored (exit $rc) on $repo" ;;
   esac

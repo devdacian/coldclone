@@ -14,10 +14,11 @@
 # safe. OSV exact-version queries opportunistically supplement this static set.
 # Legacy provenance finalizers may remain in synchronized source data:
 # AFFECTED_SET_COMPLETE: <ecosystem> | <package-name>
-# VERSION ecosystems are npm, crates.io, PyPI and RubyGems, where the scanner has
-# trusted exact extractors (PyPI: uv.lock, poetry.lock, pip requirements-file pins;
-# versions are canonical PEP 440 public versions and names PEP 503-normalized.
-# RubyGems: Bundler lockfile (Gemfile.lock, gems.locked, ...) GEM-source specs; Gem::Version equality, no platform suffix). A VERSION
+# VERSION ecosystems are npm, crates.io, PyPI, RubyGems, Go and Packagist.
+# PyPI uses PEP 503 distribution names and PEP 440 public versions. RubyGems uses
+# Gem::Version equality for GEM-source specs. Go identifies a module by its full,
+# case-sensitive path and v-prefixed version. Packagist identifies a package by
+# its vendor/name and numeric release tag. A VERSION
 # record whose package has NO plain entry is ecosystem-scoped: it matches only
 # that ecosystem's lockfiles, so a compromised PyPI release does not HALT an
 # unrelated npm/composer namesake. Finalizers are validated but do not affect
@@ -917,8 +918,7 @@ AFFECTED_SET_COMPLETE: npm | @joyfill/layouts
 
 # source: https://github.com/wiz-sec-public/wiz-research-iocs/blob/22752e7cc55ece6a053e3277b60b914e0260e65d/reports/keyv-packages.csv — retrieved 2026-09-01
 # Chaindrop/Keyv campaign: exact npm release pairs from the public CSV;
-# attacker-owned Go module identities remain package-wide because Go exact
-# version extraction is not yet supported by this host-side scanner.
+# attacker-owned Go module identities remain package-wide.
 @adminide-stack/clock-tik-browser
 @adminide-stack/yantra-mobile
 @arv-bedrock/auth
@@ -3626,8 +3626,7 @@ VERSION: npm | timeago.js | 4.2.2
 VERSION: npm | @memtensor/memos-cloud-openclaw-plugin | 0.1.21
 VERSION: npm | @memtensor/memos-cloud-openclaw-plugin | 0.1.23
 VERSION: npm | @memtensor/memos-cloud-openclaw-plugin | 0.1.25
-# PyPI exact versions are not yet supported by the scanner, so this is a
-# package-wide entry. Malicious release: MemoryOS 2.0.34 (2.0.33 last known-good).
+# This PyPI entry remains package-wide. Malicious release: MemoryOS 2.0.34 (2.0.33 last known-good).
 MemoryOS
 
 # source: https://www.aikido.dev/blog/shai-hulud-npm-resurfaces — 2026-09-07
@@ -3858,8 +3857,7 @@ gcli-control
 # source: https://socket.dev/blog/polinrider-github-packagist — 2026-09-17
 # PolinRider follow-up. Compromised legitimate Packagist package; only the dev
 # branches dev-nova4support, dev-main, dev-using-inertia, dev-nova5 are malicious
-# (no stable malicious release identified). Packagist exact versions are not yet
-# supported by the scanner, so this is package-wide and fails safe to review.
+# (no stable malicious release identified). The package-wide entry covers these moving branches.
 visanduma/nova-two-factor
 
 # source: https://osv.dev/vulnerability/RUSTSEC-2026-0281 ; https://osv.dev/vulnerability/RUSTSEC-2026-0280 — 2026-09-07
@@ -9314,7 +9312,7 @@ anthropickit
 # source: https://socket.dev/api/public/supply-chain-attacks/polinrider/packages.csv — 2026-10-21
 # PolinRider (DPRK; compromised maintainer accounts and repos), tracker rows detected
 # 2026-09-25..2026-10-21. npm: exact malicious releases only. Go modules are
-# package-wide (no Go exact-version extractor), both case variants as Socket lists them.
+# package-wide in this block, with both case variants as Socket lists them.
 @react-native-aria/separator
 itsa-react-button
 spoint
@@ -10164,7 +10162,7 @@ zxhgssiyluwxchn
 # source: https://api.github.com/advisories?type=malware&ecosystem=pip&published=2026-10-01..2026-10-22 + https://osv.dev — queried 2026-10-22
 # New PyPI malware advisories in the window: the *tts / *asr / voxcpm* speech-tool lures,
 # semver typosquats, rubika proxy lookalikes, workalendar typosquats, research probes.
-# Package-wide (no PyPI exact-version extractor); none has legitimate prior history.
+# Package-wide because none has legitimate prior history.
 # Excluded as cross-ecosystem collisions: anthropic-sdk, audiokit, debbug, deebug,
 # getpubip, libseal, voicekit. litellm is not package-wide here: its compromised
 # releases are exact VERSION: PyPI records in the LiteLLM/Telnyx block below.
@@ -12717,8 +12715,7 @@ VERSION: npm | @wppconnect/server | 2.10.83
 # also: https://www.sonatype.com/blog (PolinRider hijacks, 2026-11-04)
 # PolinRider hijacked legitimate projects. npm: exact releases only (npm-scoped); kampodine,
 # kampodra, modelsdesk, hauntview and @adminide-stack/forms-core are pinned in the
-# compromised-releases block above. Go and Packagist have no exact-version extractor, so
-# those are package-wide and fail safe to review, as with visanduma/nova-two-factor above.
+# compromised-releases block above. The Go and Packagist entries in this block remain package-wide.
 # Malicious releases: roberts/leads 1.0.0 / 1.1.0 / 1.1.1; mahbub/laravel-saas-kit dev-main
 # (ref 22665e1c6992924e4aa91e85e83f8c6caa80a049); mahbubur508/api-auth dev-main
 # (ref 2c4e59d3e6571118b3d21d54667b969b3ee31138); helios-chain-labs/cosmos-sdk
@@ -12732,14 +12729,14 @@ github.com/Helios-Chain-Labs/cosmos-sdk
 
 # source: https://socket.dev/api/public/supply-chain-attacks/keyv-and-cacheable-compromise/packages.csv — rows 2026-10-22..2026-11-17, retrieved 2026-11-17
 # Go module reached by the keyv / cacheable (Mini Shai-Hulud) spread; bad pseudo-version
-# v0.0.0-20260812183142-81392380ce71. Package-wide (no Go exact extractor). The lowercase path
+# v0.0.0-20260812183142-81392380ce71. This entry remains package-wide. The lowercase path
 # is already listed above; this adds the uppercase casing the tracker also records.
 github.com/JUXTAPOSITION1/v.a.p.e
 
 # source: https://www.stepsecurity.io/blog/wfx-phantom-the-github-actions-secret-stealer ; https://www.aikido.dev/blog/compromised-github-accounts-push-ci-secret-stealer-to-tens-of-thousands-of-repositories — 2026-11-12
 # WFX Phantom / wfx-loot GitHub Actions secret stealer. digitalelvis/neuronai-studio 3.14.3
 # ships the .ci-*.sh stealer plus an npm postinstall hook (Composer does not run it; vendor
-# says pin 3.14.2 or earlier). Package-wide: no Packagist exact extractor; fails safe to review.
+# says pin 3.14.2 or earlier). This entry remains package-wide.
 # NOT listed: Go modules github.com/onuragtas/docker-env v1.0.278 / v1.0.280 and
 # github.com/vkuznet/gocurl v0.0.0-20261111095532-8d5aad0cb0da — both sources say the payload
 # is only in a GitHub Actions workflow file, which Go builds never run, and the module source is
@@ -15253,8 +15250,8 @@ VERSION: npm | instrumentation-undici | 3.0.5
 # Xygeni digests 94-95, Corgea, OpenSourceMalware, Ossprey, Snyk, Veracode, Packagist blog) and the
 # Socket supply-chain-attack tracker CSVs — retrieved 2026-12-02. Names not already covered above;
 # each verified against its registry history and the advisory / vendor analysis before listing.
-# Package-wide: attacker-owned (all versions), plus compromised Go / Packagist projects, which have no
-# exact-version extractor and so fail safe to review (bad versions in the comment).
+# Package-wide entries in this block cover attacker-owned names and previously listed
+# compromised Go / Packagist projects (reported versions in the comments).
 # Go github.com/Golang-Solutions/awesome-golang-algorithm (compromised-legit; v0.0.0-20230207181424-119fbd186544) — https://github.com/Golang-Solutions/awesome-golang-algorithm ; https://socket.dev/api/public/supply-chain-attacks/polinrider/packages.csv
 github.com/Golang-Solutions/awesome-golang-algorithm
 # Go github.com/bansal247/catalog-proj (unclear; v0.0.0-20260223113143-5605879c4dd9) — https://proxy.golang.org/github.com/bansal247/catalog-proj/@v/v0.0.0-20260223113143-5605879c4dd9.info ; https://socket.dev/api/public/supply-chain-attacks/polinrider/packages.csv
@@ -15391,9 +15388,8 @@ VERSION: npm | homebridge-synsono | 15.37.35
 # Backfill 2026-12-02: compromised LEGITIMATE packages from before the systematic
 # 2026-09-01 sweeps (advisories published 2024-01-01..2026-08-31; a few flagged releases
 # are older). Exact malicious releases only: clean releases pass where the scanner has a
-# trusted exact extractor for the lockfile. Exceptions: Pipfile.lock (any listed name is a
-# name hit) and a requirements*.txt line that names a listed package without an exact pin
-# (e.g. a bare `ultralytics` or `lightning>=2.6`) still halts as VERSION UNVERIFIED.
+# trusted exact extractor for the lockfile. A bare pip requirement or a range that could
+# select a listed release still halts as VERSION UNVERIFIED.
 # Attacker-owned packages already removed from their registries are not backfilled. Names
 # that already have a package-wide plain entry are unchanged.
 # ---------------------------------------------------------------------------
@@ -20129,7 +20125,7 @@ VERSION: PyPI | mrmustard | 0.7.4
 # flagged releases (registry
 # placeholder versions omitted). A name of five or fewer letters/digits is also kept VERSION-only:
 # it can equal a fragment of a base64 integrity hash in an unrelated lockfile. Still-live npm names and Go/Packagist paths were adjudicated one by
-# one; compromised legitimate Go/Packagist projects are held (no exact-version matching exists).
+# one. The Go/Packagist hold-list reconciliation appears at the end of this file.
 # source: https://socket.dev/supply-chain-attacks/flooding-dropper (packages.csv) — retrieved 2026-12-02
 beaver-ui-list
 beaver-ui-multi-select-with-all
@@ -26729,44 +26725,115 @@ VERSION: npm | 1imit | 1.0.0
 #   its published files match the clean 0.45.2 except the manifest version (artifact comparison). A re-sweep must not add it.
 
 # ---------------------------------------------------------------------------
-# Held 2026-12-02, deliberately NOT listed (no matching entry above): compromised legitimate
-# Go/Packagist projects (no exact-version matching for those paths) and unclear rows. Revisit
-# when version-scoped Go/Packagist matching exists.
-#   Go:github.com/Dali-Aissaoui/dotenvcrab Go:github.com/Jaymi-01/sapphire
-#   Go:github.com/JizongL/chooseYourAdventure Go:github.com/JizongL/go_with_game
-#   Go:github.com/OuvinteInc/websocket Go:github.com/andregit1/dating_app
-#   Go:github.com/anentrypoint/godot-kit Go:github.com/animotion-mcp/animotion-mcp.github.io
-#   Go:github.com/anwarblockchain/repo-shield Go:github.com/ashumehta26/golang-microservices
-#   Go:github.com/dali-aissaoui/dotenvcrab Go:github.com/devadeelahmad/golang-projects
-#   Go:github.com/devlopersabbir/recall Go:github.com/dom3691/gotutorials
-#   Go:github.com/dsl2022/2025-gcp-demo Go:github.com/expertflow/keycloak-nodejs-connect
-#   Go:github.com/feezyhendrix/go-hls-server
-#   Go:github.com/hamayuna47/BlockChain-For-Algorithms-With-POW
-#   Go:github.com/hamayuna47/blockchain-for-algorithms-with-pow
-#   Go:github.com/hngi/Team-Hymenaios-Chatbot-Web-App
-#   Go:github.com/hngi/team-hymenaios-chatbot-web-app Go:github.com/iamarpitzala/acareca
-#   Go:github.com/iyiolaosuagwu/io-password-strength Go:github.com/iykeevans/go-social
-#   Go:github.com/jaymi-01/sapphire Go:github.com/jizongl/chooseyouradventure
-#   Go:github.com/jizongl/go_with_game Go:github.com/johnguild/go-website
-#   Go:github.com/lahirulhr/nova-lock-screen Go:github.com/lambda-platform/arcGIS
-#   Go:github.com/lambda-platform/arcgis Go:github.com/minelc/go-server
-#   Go:github.com/ouvinteinc/websocket Go:github.com/paras231/golang-learning
-#   Go:github.com/phil118/fabrik-lightbox Go:github.com/qtumproject/janus
-#   Go:github.com/rajanhub/goapi Go:github.com/razansapkota/concurrency-go
-#   Go:github.com/reachout-chat/axolotl-go Go:github.com/rezurrector/fx
-#   Go:github.com/sanjayk-eng/UserMenagmentSystem_Backend
-#   Go:github.com/sanjayk-eng/usermenagmentsystem_backend
-#   Go:github.com/taijulaman/component-library Go:github.com/the-iyed/go-cache
-#   Go:github.com/the-iyed/recommendation-engine Go:github.com/themewagon/admin
-#   Go:github.com/thesimonharms/tyravel Go:github.com/ub-victor/the-gym-codewars-exercise-solution
-#   Go:github.com/wpeventmanager/event-listing Packagist:adxio/twig-hmvc
-#   Packagist:arsl/optima-class Packagist:fireblocks/fireblocks-php-sdk
-#   Packagist:henrique-borba/php-sieve-manager Packagist:imfaisii/twitter-api-v2-php
-#   Packagist:lambda-platform/moqup Packagist:laravel-lang/actions
-#   Packagist:laravel-lang/attributes Packagist:laravel-lang/http-statuses
-#   Packagist:laravel-lang/lang Packagist:olc/olc-php Packagist:plusinfolab/logstation
-#   Packagist:sevenspan/code-generator Packagist:sevenspan/laravel-chat
-#   Packagist:sevenspan/laravel-whatsapp Packagist:thiio/kubernetes-php-sdk
-#   Packagist:visanduma/laravel-auth-switch Packagist:visanduma/laravel-hrm
-#   Packagist:visanduma/laravel-invoice Packagist:visanduma/nova-back-navigation
+# Release-scoped records from the Go/Packagist hold lists. Socket identifies the
+# exact affected Go module paths and releases. JFrog independently lists the
+# affected revisions for the June investigation. A pseudo-version retains the
+# commit timestamp, including when the attacker backdated the commit.
+# https://socket.dev/api/public/supply-chain-attacks/polinrider/packages.csv
+# https://research.jfrog.com/post/hijacked-npm-vscode-tasks-blockchain/
+VERSION: Go | github.com/Barsu5489/commerce | v0.0.0-20231123164829-2eb351369e57
+VERSION: Go | github.com/Dali-Aissaoui/dotenvcrab | v0.2.1-0.20250709224154-ece99aecc682
+VERSION: Go | github.com/Jaymi-01/sapphire | v0.0.0-20260424121340-57052d02c793
+VERSION: Go | github.com/JizongL/chooseYourAdventure | v0.0.0-20200322041414-42fc129f5380
+VERSION: Go | github.com/JizongL/go_with_game | v0.0.0-20200315203207-6e1a672fb302
+VERSION: Go | github.com/OuvinteInc/websocket | v1.5.1-0.20220216011520-136b1bbdb614
+VERSION: Go | github.com/Setsu548/Logistic | v0.0.0-20240410002038-5b40bed74f90
+VERSION: Go | github.com/Xpos587/git2md | v0.0.0-20260503100027-79bdb26ca95d
+VERSION: Go | github.com/amantsehay/a2sv-go-course | v0.0.0-20240816090215-c51e2d9214d5
+VERSION: Go | github.com/anatoli-derese/a2sv-excercise | v0.0.0-20240805074755-5adbbc600635
+VERSION: Go | github.com/andregit1/dating_app | v0.0.0-20240525044729-0acdbd5c00a7
+VERSION: Go | github.com/anentrypoint/godot-kit | v0.0.0-20260811150614-e1f1593a0ed5
+VERSION: Go | github.com/animotion-mcp/animotion-mcp.github.io | v1.0.1-0.20260412125749-945da5d113c6
+VERSION: Go | github.com/ashumehta26/golang-microservices | v0.0.0-20230303083958-34b0aa399ea2
+VERSION: Go | github.com/bm-197/chill | v0.0.0-20241216030053-8573b6044fba
+VERSION: Go | github.com/dali-aissaoui/dotenvcrab | v0.2.1-0.20250709224154-ece99aecc682
+VERSION: Go | github.com/devadeelahmad/golang-projects | v0.0.0-20260619020506-9560ed63ebdc
+VERSION: Go | github.com/devlopersabbir/recall | v0.0.0-20260824090253-fc6007f48212
+VERSION: Go | github.com/devlopersabbir/recall | v0.0.1
+VERSION: Go | github.com/devlopersabbir/recall | v0.0.2
+VERSION: Go | github.com/devlopersabbir/recall | v0.0.3
+VERSION: Go | github.com/devlopersabbir/recall | v0.0.4
+VERSION: Go | github.com/devlopersabbir/recall | v0.0.5
+VERSION: Go | github.com/devlopersabbir/recall | v0.0.6
+VERSION: Go | github.com/devlopersabbir/recall | v0.0.7
+VERSION: Go | github.com/dexbotsdev/uniswap-v2-v3-arbitrage | v0.0.0-20231007040503-7b0a4d1c503d
+VERSION: Go | github.com/dom3691/gotutorials | v0.0.0-20240705223322-ee8caeefbbdc
+VERSION: Go | github.com/dsl2022/2025-gcp-demo | v0.0.0-20250531050402-1ddc23d717cd
+VERSION: Go | github.com/expertflow/keycloak-nodejs-connect | v0.0.0-20250319100544-c519d348f326
+VERSION: Go | github.com/feezyhendrix/go-hls-server | v0.0.0-20250917160433-40cfdcdf6b80
+VERSION: Go | github.com/feezyhendrix/go-hls-server | v0.0.0-20250917160433-95e3c89043b7
+VERSION: Go | github.com/glacialspring/go-winsparkle | v0.0.0-20250402002608-9d703488711b
+VERSION: Go | github.com/glacialspring/go-winsparkle | v0.0.0-20250402002608-ba5501b8ba90
+VERSION: Go | github.com/glacialspring/static | v0.0.0-20181015024211-023dc73bc332
+VERSION: Go | github.com/hamayuna47/BlockChain-For-Algorithms-With-POW | v0.0.0-20250326182352-28211eee68ba
+VERSION: Go | github.com/hamayuna47/blockchain-for-algorithms-with-pow | v0.0.0-20250326182352-28211eee68ba
+VERSION: Go | github.com/hngi/Team-Fierce-Backend-Golang | v0.0.0-20200612135333-4f82269a0a14
+VERSION: Go | github.com/hngi/Team-Hymenaios-Chatbot-Web-App | v0.0.0-20190929094214-99a8122da1ab
+VERSION: Go | github.com/hngi/team-hymenaios-chatbot-web-app | v0.0.0-20190929094214-99a8122da1ab
+VERSION: Go | github.com/iamarpitzala/acareca | v0.0.0-20260720122048-bbc88d9c3c64
+VERSION: Go | github.com/iyiolaosuagwu/io-password-strength | v0.0.0-20260813185022-24e51487a1a7
+VERSION: Go | github.com/iykeevans/go-social | v0.0.0-20250520124254-91211b815b24
+VERSION: Go | github.com/iykeevans/go-social | v1.0.1-0.20250520124254-91211b815b24
+VERSION: Go | github.com/jaymi-01/sapphire | v0.0.0-20260424121340-57052d02c793
+VERSION: Go | github.com/jizongl/chooseyouradventure | v0.0.0-20200322041414-42fc129f5380
+VERSION: Go | github.com/jizongl/go_with_game | v0.0.0-20200315203207-6e1a672fb302
+VERSION: Go | github.com/johnguild/go-website | v0.0.0-20240421080007-722ca7975c86
+VERSION: Go | github.com/johnguild/go-website | v0.0.0-20240421080007-db617f49f39e
+VERSION: Go | github.com/lahirulhr/nova-lock-screen | v0.0.0-20240102141150-77eec2ff4be3
+VERSION: Go | github.com/lambda-platform/arcGIS | v0.1.4-0.20231227010141-6a529a2ab2be
+VERSION: Go | github.com/lambda-platform/arcgis | v0.1.4-0.20231227010141-6a529a2ab2be
+VERSION: Go | github.com/lambda-platform/dan | v0.0.0-20221011015638-695b34fb98d4
+VERSION: Go | github.com/lambda-platform/ebarimt-rest-api | v0.0.0-20230429075241-30dbb04b67f7
+VERSION: Go | github.com/lambda-platform/lambda | v0.9.16-0.20260509105729-f77ea62b54e7
+VERSION: Go | github.com/lambda-platform/lambda | v0.9.19-0.20260525032942-0cf995e71697
+VERSION: Go | github.com/lambda-platform/lambda | v0.9.20-0.20260619012358-12b5a6e0c244
+VERSION: Go | github.com/minelc/go-server | v0.0.0-20240720044212-220a38b89079
+VERSION: Go | github.com/naol7/dist-task-scheduler | v0.0.0-20241120175214-0365b36af82f
+VERSION: Go | github.com/ouvinteinc/websocket | v1.5.1-0.20220216011520-136b1bbdb614
+VERSION: Go | github.com/paras231/golang-learning | v0.0.0-20250616144141-c126c9acb49b
+VERSION: Go | github.com/paras231/golang-learning | v0.0.0-20250616144141-dd7c45a9dd3b
+VERSION: Go | github.com/phil118/fabrik-lightbox | v1.0.2-0.20251020123720-f08fe874703e
+VERSION: Go | github.com/qtumproject/janus | v0.4.4-0.20241016220733-70184d139b7e
+VERSION: Go | github.com/rajanhub/goapi | v0.0.0-20221127153318-69bc26e8c2c6
+VERSION: Go | github.com/razansapkota/concurrency-go | v0.0.0-20230324093752-d061a3b8bc1a
+VERSION: Go | github.com/reachout-chat/axolotl-go | v0.0.0-20220707194730-614796149703
+VERSION: Go | github.com/reauheau/goaubio | v0.0.0-20260213144826-0c7c4a5b5859
+VERSION: Go | github.com/rezurrector/fx | v0.0.0-20191213055651-36b0796062a1
+VERSION: Go | github.com/rickt/slack-weather-bot | v0.0.0-20180704165649-55def291ce83
+VERSION: Go | github.com/sanjayk-eng/UserMenagmentSystem_Backend | v0.0.0-20260707062514-807c2702620c
+VERSION: Go | github.com/sanjayk-eng/usermenagmentsystem_backend | v0.0.0-20260707062514-807c2702620c
+VERSION: Go | github.com/taijulaman/component-library | v0.0.0-20260914231401-cd918bd923a4
+VERSION: Go | github.com/the-iyed/go-cache | v0.0.0-20260910205748-847c9057470f
+VERSION: Go | github.com/the-iyed/recommendation-engine | v0.0.0-20250505172950-c2a18c51c40d
+VERSION: Go | github.com/themewagon/admin | v0.0.0-20260201043022-79fffd2aebdd
+VERSION: Go | github.com/thesimonharms/tyravel | v4.1.2-0.20260823001349-dfdf99a56b34+incompatible
+VERSION: Go | github.com/ub-victor/the-gym-codewars-exercise-solution | v0.0.0-20260723194837-c931251e61de
+VERSION: Go | github.com/wpeventmanager/event-listing | v0.0.0-20240313102903-3250a4c8d406
+VERSION: Go | github.com/wpeventmanager/event-listing | v0.0.0-20240313102903-3d70e5b130fe
+VERSION: Go | github.com/zainirfan13/graphql-client | v0.0.0-20220912215956-d304e79da123
+
+# The same campaign also lists the following four case-distinct module paths
+# and releases. Each had a plain entry before release matching was available.
+VERSION: Go | github.com/barsu5489/commerce | v0.0.0-20231123164829-2eb351369e57
+VERSION: Go | github.com/hngi/team-fierce-backend-golang | v0.0.0-20200612135333-4f82269a0a14
+VERSION: Go | github.com/setsu548/logistic | v0.0.0-20240410002038-5b40bed74f90
+VERSION: Go | github.com/xpos587/git2md | v0.0.0-20260503100027-79bdb26ca95d
+
+# The two hold lists cover 99 distinct Go/Packagist identities. Of these, 65
+# have release-specific evidence (48 new names, 17 previously package-wide). Keep three ChainDrop module entries package-wide
+# because JFrog reports open-ended affected ranges. The repo-shield finding
+# remains unresolved because the scanner itself handles malware indicators.
+# https://research.jfrog.com/post/shai-hulud-is-back-august/
+#
+# The 30 Packagist identities have moving branches, ambiguous tags or reports
+# that identify a project without a specific release. Intercom and roberts/leads
+# retain their existing package-wide entries. Laravel-Lang's historical tags
+# have pointed to both clean and malicious commits. The reported PolinRider
+# development commits for sevenspan/laravel-chat do not establish which commit
+# a given numeric tag resolved to. Keep these identities out of the VERSION set.
+# https://github.com/intercom/intercom-php/security/advisories/GHSA-gr3r-crp5-qrrm
+# https://security.snyk.io/vuln/SNYK-PHP-LARAVELLANGLANG-16801059
+# https://opensourcemalware.com/blog/polinrider-jumps-the-fence
+#
+# Other ecosystems remain outside this reconciliation. Earlier npm holds:
 #   npm:currency-player npm:zwplayer-react-sl
