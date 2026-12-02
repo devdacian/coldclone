@@ -793,9 +793,11 @@ def test_yarn_classic_duplicate_nonidentity_metadata_does_not_hide_version(
         '"__metadata":\n  version: "8"\n\n'
         '"keyv@npm:^6.0.0":\n  version: 6.0.0\n'
         '  resolution: "keyv@npm:6.0.0"\n',
+        # A workspace outside this tree is not the project's own (an in-tree
+        # one is: see test_yarn_berry_workspace_is_not_a_dependency).
         "__metadata:\n  version: 8\n\n"
-        '"keyv@workspace:.":\n  version: 6.0.0\n'
-        '  resolution: "keyv@workspace:."\n',
+        '"keyv@workspace:../keyv":\n  version: 6.0.0\n'
+        '  resolution: "keyv@workspace:../keyv"\n',
     ],
 )
 def test_yarn_ambiguous_or_unsupported_shapes_fall_back(
@@ -1891,7 +1893,6 @@ def test_unverified_version_hit_is_reported_as_unverified(
         "registry+https://github.com/rust-lang/crates.io-index",
         "sparse+https://index.crates.io/",
         "registry+https://my-registry.invalid/index",
-        None,
     ],
 )
 def test_cargo_source_metadata_does_not_hide_exact_version(
@@ -2022,7 +2023,8 @@ def test_cargo_multiline_string_fails_closed(
          ' source = "registry+https://github.com/rust-lang/crates.io-index" }]\n', 3),
         ('root = { name = "logtrace", version = "1.2.3" }\n', 3),
         # The v1 `[root]` table is a package record: read like `[[package]]`.
-        ('[root]\nname = "logtrace"\nversion = "1.2.3"\n', 2),
+        # (a source-less record is the project's own crate: a NOTE, not a hit)
+        ('[root]\nname = "logtrace"\nversion = "1.2.3"\n', 0),
         ('[root]\nname = "logtrace"\nversion = "1.0.0"\n', 0),
         # A value-shaped header inside a multi-line array: Cargo reads on.
         ('version = 4\n\n[[package]]\nversion = "1.2.3"\njunk = [\n[1]\n]\n'
@@ -2086,7 +2088,8 @@ def test_cargo_literal_string_identity_supports_exact_version(tmp_path: Path) ->
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "Cargo.lock").write_text(
-        "[[package]]\nname = 'logtrace'\nversion = '1.2.3'\n",
+        "[[package]]\nname = 'logtrace'\nversion = '1.2.3'\n"
+        "source = 'registry+https://github.com/rust-lang/crates.io-index'\n",
         encoding="utf-8",
     )
     policy = _policy(
@@ -2107,7 +2110,8 @@ def test_cargo_indentation_and_inline_comments_preserve_exact_identity(
     (repo / "Cargo.lock").write_text(
         "  [[ package ]] # generated metadata\n"
         '  name = "logtrace" # package identity\n'
-        '  version = "1.2.3" # exact release\n',
+        '  version = "1.2.3" # exact release\n'
+        '  source = "registry+https://github.com/rust-lang/crates.io-index"\n',
         encoding="utf-8",
     )
     policy = _policy(
@@ -3089,7 +3093,10 @@ def test_real_bun_generated_text_lockfile_shape_is_trusted(tmp_path: Path) -> No
     )
     info = ioc_scan._extract_bun_lock_version_info(lockfile, "keyv")
     assert info == ioc_scan.LockfilePackageVersions(versions=("4.5.4", "5.0.0"))
-    assert ioc_scan._extract_bun_lock_version_info(lockfile, "wsa").mixed_or_untrusted
+    # A workspace of the project is local: no release, no version.
+    assert ioc_scan._extract_bun_lock_version_info(lockfile, "wsa") == (
+        ioc_scan.LockfilePackageVersions(local=True)
+    )
     assert ioc_scan._extract_bun_lock_version_info(
         lockfile, "keyv-next"
     ).mixed_or_untrusted
@@ -3133,6 +3140,10 @@ def test_bun_lock_clean_version_passes_and_malicious_version_halts(
         ({"keyv": ["other@1.0.0", "", {}, "sha512-x"]}, {}),  # alias key hides keyv
         ({"keyv": "keyv@4.5.4"}, {}),                          # malformed record
         ({}, {}),                                   # declared but never resolved
+        # ... even when the root or a workspace shares the name.
+        ({}, {"workspaces": {"": {"name": "keyv", "dependencies": {"keyv": "*"}}}}),
+        ({}, {"workspaces": {"": {"name": "app", "dependencies": {"keyv": "*"}},
+                             "packages/k": {"name": "keyv"}}}),
         ({"keyv": ["keyv@4.5.4", "", {}, "sha512-x"]}, {"lockfileVersion": 99}),
         ({"keyv": ["keyv@4.5.4", "", {}, "sha512-x"]}, {"workspaces": []}),
     ],
@@ -3272,6 +3283,8 @@ def test_bun_lockb_both_layouts_extract_exact_versions(
         ([_BUN_ROOT_ROW, ("keyv", 32, (0, 0, 0), "", "github.com/x/keyv")], []),
         # Declared (non-peer) dependency with no resolved package record.
         ([_BUN_ROOT_ROW], [("keyv", 2, "6.0.0")]),
+        # ... even when the root shares the name.
+        ([("keyv", 1, (0, 0, 0), "", "")], [("keyv", 2, "6.0.0")]),
         # npm alias to the scoped identity with no resolved package record.
         ([_BUN_ROOT_ROW], [("cache-store", 2, "npm:keyv@6.0.0")]),
     ],
@@ -3565,6 +3578,9 @@ def test_jsonc_normalizer_memory_stays_proportional_to_input() -> None:
         "https://reader@registry.npmjs.org/keyv/-/keyv-6.0.0.tgz",
         "https://a/b@host/keyv/-/keyv-6.0.0.tgz",
         "https://u:p@registry.npmjs.org/%6beyv/-/%6beyv-6.0.0.tgz",
+        "https://x @registry.npmjs.org/keyv/-/keyv-6.0.0.tgz",  # URL parsers encode the space
+        "https://registry.npmjs.org/x y@z/../../keyv/-/keyv-6.0.0.tgz",  # ... in the path too
+        "https://registry.npmjs.org/x y/@keyv@6.0.0",
     ],
 )
 @pytest.mark.parametrize(
@@ -6211,8 +6227,27 @@ def _gem_lock(*rows: str, tail: str = _GEM_TAIL) -> str:
         (_gem_lock("    Dendreo (1.1.2)")
          + "\nGIT\n  remote: https://example.invalid/d.git\n  revision: abc\n  specs:\n"
          "    Dendreo (1.1.2)\n", 2),
-        ("PATH\n  remote: vendor/d\n  specs:\n    Dendreo (1.1.2)\n\n"
+        ("PATH\n  remote: ../d\n  specs:\n    Dendreo (1.1.2)\n\n"
          + _gem_lock("    Dendreo (1.1.2)"), 2),
+        ("PATH\n  remote: /abs/d\n  specs:\n    Dendreo (1.1.2)\n\n"
+         + _gem_lock("    Dendreo (1.1.2)"), 2),
+        ("PATH\n  remote: ~/d\n  specs:\n    Dendreo (1.1.3)\n\n"
+         + _gem_lock("    Dendreo (1.1.2)"), 2),
+        # A non-default gemspec glob can reach outside the remote; a malformed
+        # PATH version is not a gemspec Bundler could load.
+        ("PATH\n  remote: .\n  glob: ../../*.gemspec\n  specs:\n    Dendreo (1.1.3)\n\n"
+         + _gem_lock("    rails (7.1.0)"), 2),
+        ("PATH\n  remote: .\n  glob: {,*,*/*}.gemspec\n  specs:\n    Dendreo (1.1.3)\n\n"
+         + _gem_lock("    rails (7.1.0)"), 0),
+        ("PATH\n  remote: .\n  specs:\n    Dendreo (1.1.3 x)\n\n"
+         + _gem_lock("    rails (7.1.0)"), 2),
+        ("PATH\n  remote: .\n  root_path: /elsewhere\n  specs:\n    Dendreo (1.1.3)\n\n"
+         + _gem_lock("    rails (7.1.0)"), 2),
+        # An in-tree PATH gem is the project's own: no release, no version.
+        ("PATH\n  remote: vendor/d\n  specs:\n    Dendreo (1.1.3)\n\n"
+         + _gem_lock("    Dendreo (1.1.2)"), 0),
+        ("PATH\n  remote: .\n  specs:\n    Dendreo (1.1.3)\n      rails (>= 7)\n\n"
+         + _gem_lock("    rails (7.1.0)"), 0),
         # Anything Bundler might read differently keeps the hit.
         ("FOO\n  x\n\n" + _gem_lock("    Dendreo (1.1.2)"), 2),
         (_gem_lock("    Dendreo (1.1.2)").replace("GEM\n", "GEM \n", 1), 2),
@@ -6431,3 +6466,593 @@ def test_gemfile_lock_osv_query_uses_rubygems_base_version(
     assert [(hit.versions, hit.verification) for hit in hits] == [
         (("1.1.2",), "osv-malicious-version-match")
     ]
+
+
+# --- The project's own packages are not dependencies (package-lock) -----------
+
+_OWN_NOTE = "names its own project or workspace package like a listed malicious package"
+_REG = "https://registry.npmjs.org"
+
+
+def _workspace_lock(link: dict | None = None, target: dict | None = None, **extra) -> str:
+    packages = {
+        "": {"name": "monorepo", "workspaces": ["packages/*"]},
+        "packages/http-example": {"version": "0.211.0"} if target is None else target,
+        "node_modules/http-example": (
+            {"resolved": "packages/http-example", "link": True} if link is None else link
+        ),
+    }
+    packages.update(extra)
+    return json.dumps({"name": "monorepo", "lockfileVersion": 3, "packages": packages})
+
+
+def _own_scan(tmp_path, monkeypatch, capsys, lockfile: str, *records: str) -> tuple[int, str]:
+    repo = tmp_path / "repo"
+    repo.mkdir(exist_ok=True)
+    (repo / "package-lock.json").write_text(lockfile, encoding="utf-8")
+    code = _run_main(monkeypatch, repo, _policy(tmp_path / "ioc.txt", *records), "--offline")
+    return code, capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "records",
+    [("VERSION: npm | http-example | 55.33.111",), ("http-example",)],
+)
+def test_package_lock_workspace_link_is_not_a_dependency(
+    tmp_path, monkeypatch, capsys, records
+) -> None:
+    # opentelemetry-js / ketcher / insomnia: a dependency-confusion squat of a
+    # workspace name must not halt the victim's own monorepo.
+    code, err = _own_scan(tmp_path, monkeypatch, capsys, _workspace_lock(), *records)
+    assert code == 0
+    assert _OWN_NOTE in err and "  http-example  in  package-lock.json" in err
+
+
+@pytest.mark.parametrize(
+    "link,target",
+    [
+        ({"resolved": f"{_REG}/http-example/-/http-example-55.33.111.tgz", "link": True}, None),
+        ({"resolved": "../http-example", "link": True}, None),
+        ({"resolved": "/abs/http-example", "link": True}, None),
+        ({"resolved": "packages/./http-example", "link": True}, None),
+        ({"resolved": "packages/missing", "link": True}, None),
+        ({"resolved": "packages/http-example", "link": True},
+         {"version": "55.33.111",
+          "resolved": f"{_REG}/http-example/-/http-example-55.33.111.tgz"}),
+        ({"resolved": "packages/http-example", "link": "true"}, None),
+    ],
+)
+def test_package_lock_link_lookalikes_keep_the_hit(
+    tmp_path, monkeypatch, capsys, link, target
+) -> None:
+    code, err = _own_scan(
+        tmp_path, monkeypatch, capsys, _workspace_lock(link, target),
+        "VERSION: npm | http-example | 55.33.111",
+    )
+    assert code == 2
+    assert _OWN_NOTE not in err
+
+
+@pytest.mark.parametrize("outer", ["node_modules", "Node_Modules"])
+def test_package_lock_link_nested_in_another_package_keeps_the_hit(
+    tmp_path, monkeypatch, capsys, outer
+) -> None:
+    # A child under a registry parent's node_modules may come from that parent's
+    # bundle, whatever the link record says.
+    lockfile = _workspace_lock(
+        {"resolved": "packages/http-example", "link": True},
+        None,
+        **{
+            f"{outer}/parent": {
+                "version": "1.0.0", "resolved": f"{_REG}/parent/-/parent-1.0.0.tgz",
+                "bundleDependencies": ["http-example"]},
+            f"{outer}/parent/node_modules/http-example": {
+                "resolved": "packages/http-example", "link": True},
+        },
+    )
+    data = json.loads(lockfile)
+    del data["packages"]["node_modules/http-example"]
+    code, err = _own_scan(tmp_path, monkeypatch, capsys, json.dumps(data), "http-example")
+    assert code == 2 and _OWN_NOTE not in err
+
+
+@pytest.mark.parametrize("records", [("http-example",), ("VERSION: npm | http-example | 55.33.111",)])
+def test_package_lock_v1_folder_entry_nested_in_another_package_keeps_the_hit(
+    tmp_path, monkeypatch, capsys, records
+) -> None:
+    data = {"name": "app", "lockfileVersion": 1, "dependencies": {"parent": {
+        "version": "1.0.0", "resolved": f"{_REG}/parent/-/parent-1.0.0.tgz",
+        "integrity": "sha512-x",
+        "dependencies": {"http-example": {"version": "file:packages/http-example"}},
+    }}}
+    code, err = _own_scan(tmp_path, monkeypatch, capsys, json.dumps(data), *records)
+    assert code == 2 and _OWN_NOTE not in err
+
+
+@pytest.mark.parametrize("folder", ["node_modules", "Node_Modules"])
+def test_package_lock_link_to_an_installed_dependency_keeps_the_hit(
+    tmp_path, monkeypatch, capsys, folder
+) -> None:
+    # npm may omit `resolved` for registry records, so a link whose target is an
+    # installed `node_modules` record is not a folder of the project.
+    lockfile = _workspace_lock(
+        {"resolved": f"{folder}/other", "link": True}, None,
+        **{f"{folder}/other": {"version": "55.33.111"}},
+    )
+    code, err = _own_scan(tmp_path, monkeypatch, capsys, lockfile, "http-example")
+    assert code == 2 and _OWN_NOTE not in err
+
+
+def test_package_lock_link_in_a_folder_named_like_node_modules_is_local(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    lockfile = _workspace_lock(**{"fixtures/my_node_modules/node_modules/http-example": {
+        "resolved": "packages/http-example", "link": True}})
+    data = json.loads(lockfile)
+    del data["packages"]["node_modules/http-example"]
+    code, err = _own_scan(tmp_path, monkeypatch, capsys, json.dumps(data), "http-example")
+    assert code == 0 and _OWN_NOTE in err
+
+
+def test_workspace_name_also_installed_from_the_registry_keeps_the_hit(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    lockfile = _workspace_lock(**{
+        "packages/other/node_modules/http-example": {
+            "version": "55.33.111",
+            "resolved": f"{_REG}/http-example/-/http-example-55.33.111.tgz",
+        },
+    })
+    code, err = _own_scan(
+        tmp_path, monkeypatch, capsys, lockfile, "VERSION: npm | http-example | 55.33.111"
+    )
+    assert code == 2 and "http-example@55.33.111" in err
+    code, _ = _own_scan(tmp_path, monkeypatch, capsys, lockfile, "http-example")
+    assert code == 2
+
+
+@pytest.mark.parametrize("lockfile_version", [1, 2])
+def test_package_lock_file_folder_dependency_is_local(
+    tmp_path, monkeypatch, capsys, lockfile_version
+) -> None:
+    data = {
+        "name": "monorepo", "lockfileVersion": lockfile_version,
+        "dependencies": {"http-example": {"version": "file:packages/http-example"}},
+    }
+    if lockfile_version == 2:
+        data["packages"] = json.loads(_workspace_lock())["packages"]
+    code, err = _own_scan(
+        tmp_path, monkeypatch, capsys, json.dumps(data), "VERSION: npm | http-example | 55.33.111"
+    )
+    assert code == 0 and _OWN_NOTE in err
+    data["dependencies"]["http-example"]["version"] = "file:http-example-55.33.111.tgz"
+    code, _ = _own_scan(
+        tmp_path, monkeypatch, capsys, json.dumps(data), "VERSION: npm | http-example | 55.33.111"
+    )
+    assert code == 2
+
+
+@pytest.mark.parametrize(
+    "fields,expected",
+    [
+        ({}, 0),
+        ({"from": "file:packages/http-example"}, 0),
+        ({"resolved": f"{_REG}/http-example/-/http-example-55.33.111.tgz"}, 2),
+        ({"_resolved": f"{_REG}/http-example/-/http-example-55.33.111.tgz"}, 2),
+        ({"from": f"{_REG}/http-example/-/http-example-55.33.111.tgz"}, 2),
+        ({"version": "file:~/http-example"}, 2),
+        ({"bundled": True}, 2),  # supplied by its parent package
+        ({"version": "file:%2e%2e/shared"}, 2),  # npm may decode it to `../shared`
+        ({"version": "file:node_modules/unrelated-library"}, 2),  # an installed dependency
+        ({"version": "file:Node_Modules/unrelated-library"}, 2),  # case-insensitive checkout
+    ],
+)
+def test_package_lock_v1_folder_entry_that_npm_fetches_keeps_the_hit(
+    tmp_path, monkeypatch, capsys, fields, expected
+) -> None:
+    # Without `integrity`, npm installs a v1 entry from `resolved` / `from`.
+    entry = {"version": "file:packages/http-example", **fields}
+    data = {"name": "app", "lockfileVersion": 1, "dependencies": {"http-example": entry}}
+    for records in (("http-example",), ("VERSION: npm | http-example | 55.33.111",)):
+        code, err = _own_scan(tmp_path, monkeypatch, capsys, json.dumps(data), *records)
+        assert code == expected, (fields, records)
+        assert (_OWN_NOTE in err) == (expected == 0)
+
+
+@pytest.mark.parametrize("lockfile_version", [1, 2, 3])
+def test_package_lock_root_name_is_not_a_dependency(
+    tmp_path, monkeypatch, capsys, lockfile_version
+) -> None:
+    # engineering-blog / expense-management / nx-app: a package-wide squat of
+    # the project's own root name.
+    data: dict = {"name": "nx-app", "version": "0.0.0", "lockfileVersion": lockfile_version}
+    if lockfile_version > 1:
+        data["packages"] = {"": {"name": "nx-app", "version": "0.0.0"}}
+    if lockfile_version < 3:
+        data["dependencies"] = {}
+    code, err = _own_scan(tmp_path, monkeypatch, capsys, json.dumps(data), "nx-app")
+    assert code == 0
+    assert "  nx-app  in  package-lock.json" in err
+
+
+def test_package_lock_v2_workspace_without_legacy_map_keeps_the_hit(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    # Only the dependency-free ROOT may omit `dependencies`; a v2 workspace link
+    # whose legacy map is missing stays unreadable.
+    data = json.loads(_workspace_lock())
+    data["lockfileVersion"] = 2
+    code, err = _own_scan(
+        tmp_path, monkeypatch, capsys, json.dumps(data), "VERSION: npm | http-example | 55.33.111"
+    )
+    assert code == 2 and _OWN_NOTE not in err
+
+
+@pytest.mark.parametrize("lockfile_version", [1, 2])
+def test_package_lock_dependency_free_root_is_not_a_dependency(
+    tmp_path, monkeypatch, capsys, lockfile_version
+) -> None:
+    # npm omits an empty `dependencies` map from v1 / v2 lockfiles.
+    data: dict = {"name": "nx-app", "version": "0.0.0", "lockfileVersion": lockfile_version}
+    if lockfile_version == 2:
+        data["packages"] = {"": {"name": "nx-app", "version": "0.0.0"}}
+    code, err = _own_scan(tmp_path, monkeypatch, capsys, json.dumps(data), "nx-app")
+    assert code == 0 and "  nx-app  in  package-lock.json" in err
+    data["dependencies"] = None  # a present malformed map stays unreadable
+    code, _ = _own_scan(tmp_path, monkeypatch, capsys, json.dumps(data), "nx-app")
+    assert code == 2
+    if lockfile_version == 2:
+        # Not dependency-free: the root declares a dependency with no record.
+        del data["dependencies"]
+        for field in ("dependencies", "peerDependencies"):
+            data["packages"][""][field] = {"nx-app": "^1.0.0"}
+            code, _ = _own_scan(tmp_path, monkeypatch, capsys, json.dumps(data), "nx-app")
+            assert code == 2, field
+            del data["packages"][""][field]
+        # A malformed (non-map) dependency field is unreadable, not empty.
+        for field in ("dependencies", "optionalDependencies", "devDependencies",
+                      "peerDependencies", "peerDependenciesMeta"):
+            data["packages"][""][field] = []
+            code, _ = _own_scan(tmp_path, monkeypatch, capsys, json.dumps(data), "nx-app")
+            assert code == 2, field
+            data["packages"][""][field] = {}  # present but empty: still dependency-free
+            code, _ = _own_scan(tmp_path, monkeypatch, capsys, json.dumps(data), "nx-app")
+            assert code == 0, field
+            del data["packages"][""][field]
+        # An explicitly optional peer is not installed: still dependency-free.
+        data["packages"][""]["peerDependencies"] = {"nx-app": "^1.0.0"}
+        data["packages"][""]["peerDependenciesMeta"] = {"nx-app": {"optional": True}}
+        code, _ = _own_scan(tmp_path, monkeypatch, capsys, json.dumps(data), "nx-app")
+        assert code == 0
+        del data["packages"][""]["peerDependencies"], data["packages"][""]["peerDependenciesMeta"]
+        data["dependencies"] = None
+        # Not dependency-free: a registry record of the name, no legacy map.
+        del data["dependencies"]
+        data["packages"]["node_modules/nx-app"] = {
+            "version": "1.0.0", "resolved": f"{_REG}/nx-app/-/nx-app-1.0.0.tgz"}
+        code, _ = _own_scan(
+            tmp_path, monkeypatch, capsys, json.dumps(data), "VERSION: npm | nx-app | 2.0.0"
+        )
+        assert code == 2
+
+
+def test_root_name_also_installed_or_unreadable_keeps_the_hit(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    installed = {"name": "nx-app", "lockfileVersion": 3, "packages": {
+        "": {"name": "nx-app"},
+        "node_modules/nx-app": {
+            "version": "1.0.0", "resolved": f"{_REG}/nx-app/-/nx-app-1.0.0.tgz"},
+    }}
+    code, err = _own_scan(tmp_path, monkeypatch, capsys, json.dumps(installed), "nx-app")
+    assert code == 2 and _OWN_NOTE not in err
+    unknown = {"name": "nx-app", "lockfileVersion": 9, "packages": {"": {"name": "nx-app"}}}
+    code, _ = _own_scan(tmp_path, monkeypatch, capsys, json.dumps(unknown), "nx-app")
+    assert code == 2
+
+
+@pytest.mark.parametrize(
+    "resolution,expected",
+    [
+        ("nx-app@workspace:.", 0),
+        ("nx-app@workspace:packages/app", 0),
+        ("nx-app@link:.::locator=root%40workspace%3A.", 0),
+        ("nx-app@workspace:../app", 2),
+        ("nx-app@link:../app::locator=root%40workspace%3A.", 2),
+        ("nx-app@link:.::locator=root%40npm%3A1.0.0", 2),
+        ("nx-app@link:.::locator=root%40npm%3Ax%40workspace%3A.", 2),
+        # Relative to the parent workspace, decoded as Yarn reads it.
+        ("nx-app@link:../app::locator=root%40workspace%3Apackages%2Fweb", 0),
+        ("nx-app@link:%2E%2E/%2E%2E/%2E%2E/x::locator=root%40workspace%3Apackages%2Fweb", 2),
+        ("nx-app@link:~/x::locator=root%40workspace%3A.", 2),
+        ("nx-app@link:x#../../out::locator=root%40workspace%3A.", 2),  # source#selector
+    ],
+)
+def test_yarn_berry_workspace_is_not_a_dependency(
+    tmp_path, monkeypatch, capsys, resolution, expected
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "yarn.lock").write_text(
+        f'__metadata:\n  version: 8\n\n"{resolution}":\n  version: 0.0.0-use.local\n'
+        f'  resolution: "{resolution}"\n  languageName: unknown\n  linkType: soft\n',
+        encoding="utf-8",
+    )
+    for records in (("nx-app",), ("VERSION: npm | nx-app | 1.0.0",)):
+        assert _run_main(
+            monkeypatch, repo, _policy(tmp_path / "ioc.txt", *records), "--offline"
+        ) == expected
+        assert (_OWN_NOTE in capsys.readouterr().err) == (expected == 0)
+
+
+def test_yarn_berry_registry_range_bound_to_a_workspace_is_local(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    # medusa / nativescript-community: Yarn binds a matching registry range to
+    # the workspace (transparent workspaces) and records both descriptors.
+    repo = _own_repo(tmp_path, "yarn.lock", (
+        '__metadata:\n  version: 8\n\n"nx-app@npm:2.23.1, nx-app@workspace:packages/app":\n'
+        '  version: 0.0.0-use.local\n  resolution: "nx-app@workspace:packages/app"\n'
+        "  languageName: unknown\n  linkType: soft\n"
+    ))
+    for records in (("nx-app",), ("VERSION: npm | nx-app | 2.23.1",)):
+        assert _run_main(
+            monkeypatch, repo, _policy(tmp_path / "ioc.txt", *records), "--offline"
+        ) == 0
+        assert _OWN_NOTE in capsys.readouterr().err
+
+
+def _own_repo(tmp_path, name: str, text: str) -> Path:
+    repo = tmp_path / "repo"
+    repo.mkdir(exist_ok=True)
+    (repo / name).parent.mkdir(parents=True, exist_ok=True)
+    (repo / name).write_text(text, encoding="utf-8")
+    return repo
+
+
+_PNPM_WS = (
+    "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    devDependencies:\n"
+    "      nx:\n        specifier: workspace:*\n        version: {link}\n\n"
+    "  packages/nx: {{}}\n\npackages:\n\n  other@1.0.0:\n"
+    "    resolution: {{integrity: sha512-x}}\n\nsnapshots:\n\n  other@1.0.0: {{}}\n"
+)
+
+
+@pytest.mark.parametrize(
+    "link,expected",
+    [
+        ("link:packages/nx", 0),
+        ("link:./packages/../packages/nx", 0),
+        ("link:../nx", 2),            # outside the tree
+        ("link:packages/missing", 2),  # no such importer
+        ("file:packages/nx", 2),
+    ],
+)
+def test_pnpm_workspace_link_is_not_a_dependency(
+    tmp_path, monkeypatch, capsys, link, expected
+) -> None:
+    repo = _own_repo(tmp_path, "pnpm-lock.yaml", _PNPM_WS.format(link=link))
+    for records in (("nx",), ("VERSION: npm | nx | 21.5.0",)):
+        code = _run_main(monkeypatch, repo, _policy(tmp_path / "ioc.txt", *records), "--offline")
+        assert code == expected, (link, records)
+        assert (_OWN_NOTE in capsys.readouterr().err) == (expected == 0)
+
+
+def test_pnpm_integrity_is_not_a_fetched_source(tmp_path, monkeypatch) -> None:
+    # `…/8q/…` in another package's integrity reads as the short name `8q`.
+    repo = _own_repo(tmp_path, "pnpm-lock.yaml", (
+        "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n"
+        "      other:\n        specifier: 1.0.0\n        version: 1.0.0\n\n"
+        "packages:\n\n  other@1.0.0:\n    resolution: {integrity: "
+        "sha512-yL/sLrpmtDaFEiUj1osRP4TI2MDz1AddJL+jZ7KSqvBuliN4xqYY54IfdN8qD8T/8q/zD8qYa==}\n\n"
+        "snapshots:\n\n  other@1.0.0: {}\n"
+    ))
+    policy = _policy(tmp_path / "ioc.txt", "VERSION: npm | 8q | 1.8.2")
+    iocs, _ = ioc_scan.load_ioc_list(policy)
+    lockfiles = ioc_scan.discover_lockfiles(repo)[0]
+    assert [h.ioc for h in ioc_scan.ioc_grep(lockfiles, iocs, root=repo)[0]] == ["8q"]  # discovered
+    assert _run_main(monkeypatch, repo, policy, "--offline") == 0  # ... then cleared
+
+
+@pytest.mark.parametrize("lockfile_name", ["bun.lock"])
+def test_bun_root_and_workspace_names_are_not_dependencies(
+    tmp_path, monkeypatch, capsys, lockfile_name
+) -> None:
+    repo = _own_repo(tmp_path, lockfile_name, json.dumps({
+        "lockfileVersion": 1,
+        "workspaces": {
+            "": {"name": "claude-channel-discord", "dependencies": {"dbmux": "workspace:*"}},
+            "packages/cli": {"name": "dbmux", "version": "2.4.0"},
+        },
+        "packages": {"dbmux": ["dbmux@workspace:packages/cli"]},
+    }))
+    for records in (("claude-channel-discord",), ("dbmux",), ("VERSION: npm | dbmux | 2.2.4",)):
+        assert _run_main(
+            monkeypatch, repo, _policy(tmp_path / "ioc.txt", *records), "--offline"
+        ) == 0
+        assert _OWN_NOTE in capsys.readouterr().err
+    # A workspace path that is not one of the lockfile's workspaces keeps the hit.
+    (repo / lockfile_name).write_text(json.dumps({
+        "lockfileVersion": 1, "workspaces": {"": {"name": "root"}},
+        "packages": {"dbmux": ["dbmux@workspace:packages/cli"]},
+    }), encoding="utf-8")
+    assert _run_main(
+        monkeypatch, repo, _policy(tmp_path / "ioc.txt", "VERSION: npm | dbmux | 2.2.4"),
+        "--offline",
+    ) == 2
+
+
+@pytest.mark.parametrize(
+    "extra,expected",
+    [
+        ("", 0),  # only the project's own crate
+        ('\n[[package]]\nname = "keyv"\nversion = "0.1.0"\n'
+         'source = "registry+https://github.com/rust-lang/crates.io-index"\n', 2),
+        # A source-less record Cargo could not load is not the project's own.
+        ('version = "0.3.1"\n', 2),
+    ],
+)
+def test_cargo_sourceless_crate_is_the_projects_own(
+    tmp_path, monkeypatch, capsys, extra, expected
+) -> None:
+    repo = _own_repo(tmp_path, "Cargo.lock",
+                     'version = 4\n\n[[package]]\nname = "keyv"\nversion = "0.3.0"\n' + extra)
+    assert _run_main(monkeypatch, repo, _policy(tmp_path / "ioc.txt", "keyv"), "--offline") == expected
+    assert (_OWN_NOTE in capsys.readouterr().err) == (expected == 0)
+    (repo / "Cargo.lock").write_text('version = 4\n\n[[package]]\nname = "keyv"\n', encoding="utf-8")
+    assert _run_main(monkeypatch, repo, _policy(tmp_path / "ioc.txt", "keyv"), "--offline") == 2
+    for version, expected_code in (("18446744073709551615.0.0", 0), ("18446744073709551616.0.0", 2)):
+        (repo / "Cargo.lock").write_text(
+            f'version = 4\n\n[[package]]\nname = "keyv"\nversion = "{version}"\n', encoding="utf-8")
+        assert _run_main(
+            monkeypatch, repo, _policy(tmp_path / "ioc.txt", "keyv"), "--offline"
+        ) == expected_code, version
+        capsys.readouterr()
+    # A registry crate Cargo cannot represent is unverified under a version-scoped entry.
+    (repo / "Cargo.lock").write_text(
+        'version = 4\n\n[[package]]\nname = "keyv"\nversion = "18446744073709551616.0.0"\n'
+        'source = "registry+https://github.com/rust-lang/crates.io-index"\n', encoding="utf-8")
+    assert _run_main(
+        monkeypatch, repo, _policy(tmp_path / "ioc.txt", "VERSION: crates.io | keyv | 1.0.0"), "--offline"
+    ) == 2
+    capsys.readouterr()
+    # A quoted `"source"` key is still the source: never the project's own.
+    (repo / "Cargo.lock").write_text(
+        'version = 4\n\n[[package]]\nname = "keyv"\nversion = "0.3.0"\n'
+        '"source" = "registry+https://github.com/rust-lang/crates.io-index"\n', encoding="utf-8")
+    assert _run_main(monkeypatch, repo, _policy(tmp_path / "ioc.txt", "keyv"), "--offline") in (2, 3)
+    assert _OWN_NOTE not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        "github:someone/chalk.git#0123abc",
+        "git+https://github.com/someone/chalk.git#0123abc",
+        "git+ssh://git@github.com/someone/chalk.git#0123abc",
+    ],
+)
+def test_git_repository_named_like_the_package_is_a_candidate(
+    tmp_path, monkeypatch, spec
+) -> None:
+    # The renamed git install is the only mention: `chalk.git` must reach the gate.
+    repo = _own_repo(tmp_path, "package-lock.json", json.dumps({
+        "name": "app", "lockfileVersion": 3, "packages": {
+            "": {"name": "app"},
+            "node_modules/pipe": {"version": spec, "resolved": spec},
+        },
+    }))
+    policy = _policy(tmp_path / "ioc.txt", "VERSION: npm | chalk | 5.6.1")
+    assert _run_main(monkeypatch, repo, policy, "--offline") == 2
+
+
+@pytest.mark.parametrize("repo_name,expected", [("chalk-pipe", 0), ("chalk", 2)])
+def test_yarn_classic_git_descriptor_owner_versus_repository(
+    tmp_path, monkeypatch, repo_name, expected
+) -> None:
+    # Yarn resolves an unlocked git descriptor itself; the quoted descriptor's
+    # closing `":` must not hide a repository named like the package.
+    repo = _own_repo(tmp_path, "yarn.lock", (
+        "# yarn lockfile v1\n\n\n"
+        'chalk@^4.1.2:\n  version "4.1.2"\n'
+        f'  resolved "{_REG}/chalk/-/chalk-4.1.2.tgz"\n  integrity sha512-x\n\n'
+        f'"widget@git+ssh://git@github.com/chalk/{repo_name}.git":\n  version "1.0.0"\n'
+    ))
+    policy = _policy(tmp_path / "ioc.txt", "VERSION: npm | chalk | 5.6.1")
+    assert _run_main(monkeypatch, repo, policy, "--offline") == expected
+
+
+def test_url_path_readings_pair_scopes_separately() -> None:
+    # A scope at the end of the whole path must not pair with the cut path.
+    ids = ioc_scan._url_path_identities(
+        "https://downloads.example/arktype-adapter/release files/widget.tgz?owner=@tanstack")
+    assert "@tanstack/arktype-adapter" not in ids
+    assert "keyv" in ioc_scan._url_path_identities("https://registry.npmjs.org/x y/@keyv@6.0.0")
+
+
+@pytest.mark.parametrize(
+    "spec,expected",
+    [
+        ("github:chalk/chalk-pipe#0123abc", 0),
+        ("git+ssh://git@github.com/chalk/chalk-pipe.git#0123abc", 0),
+        ("https://codeload.github.com/chalk/chalk-pipe/tar.gz/0123abc", 0),
+        ("git+https://gitlab.com/chalk/chalk-pipe.git#0123abc", 0),
+        ("github:someone/chalk#0123abc", 2),           # the repo is named chalk
+        ("github:chalk/chalk.git#0123abc", 2),
+        ("git+ssh://git@github.com/someone/chalk.git#0123abc", 2),
+        ("https://evil.example/mirror//github.com/chalk/x.tgz", 2),  # not the host
+        ("https://evil.example/mirror://github.com/chalk/x.tgz", 2),
+        ("https://evil.example/dl?src=github:chalk/x.tgz", 2),
+        ("https://github.com/chalk%2Fchalk/x.tgz", 2),  # not a plain owner
+        ("https://evil.example/chalk/-/chalk-5.6.1.tgz", 2),
+    ],
+)
+def test_git_owner_is_not_a_renamed_install(tmp_path, monkeypatch, spec, expected) -> None:
+    repo = _own_repo(tmp_path, "package-lock.json", json.dumps({
+        "name": "app", "lockfileVersion": 3, "packages": {
+            "": {"name": "app"},
+            "node_modules/chalk-pipe": {"version": spec, "resolved": spec},
+            "node_modules/chalk": {
+                "version": "4.1.2", "resolved": f"{_REG}/chalk/-/chalk-4.1.2.tgz"},
+        },
+    }))
+    policy = _policy(tmp_path / "ioc.txt", "VERSION: npm | chalk | 5.6.1")
+    assert _run_main(monkeypatch, repo, policy, "--offline") == expected
+
+
+def test_bare_dot_git_distribution_is_not_its_stem(tmp_path, monkeypatch) -> None:
+    # The `.git` stem is a repository reading, only for a path component after
+    # the owner: a bare `example.git` distribution is not `example`.
+    repo = _own_repo(tmp_path, "requirements.txt", "example.git==1.0.0\n")
+    assert _run_main(monkeypatch, repo, _policy(tmp_path / "ioc.txt", "example"), "--offline") in (0, 1)
+
+
+@pytest.mark.parametrize("resolved", [
+    f"{_REG}/example.git/-/example.git-1.0.0.tgz",
+    "https://registry.npmmirror.com/example.git/download/example.git-1.0.0.tgz",
+])
+def test_registry_tarball_of_a_dot_git_package_is_not_its_stem(
+    tmp_path, monkeypatch, resolved
+) -> None:
+    repo = _own_repo(tmp_path, "package-lock.json", json.dumps({
+        "name": "app", "lockfileVersion": 3, "packages": {
+            "": {"name": "app"},
+            "node_modules/example.git": {"version": "1.0.0", "resolved": resolved},
+        },
+    }))
+    assert _run_main(monkeypatch, repo, _policy(tmp_path / "ioc.txt", "example"), "--offline") in (0, 1)
+    # A pnpm 5.x host-prefixed registry key is not a repository path either.
+    assert "example" not in set(ioc_scan._candidates("/registry.npmmirror.com/example.git/1.0.0"))
+    assert "example" not in set(ioc_scan._candidates("/registry.node-modules.io/example.git@1.0.0"))
+    # pnpm spells a registry port `host+port`: the tokenizer splits it off.
+    assert "example" not in {
+        cand for tok in ioc_scan._TOKEN_RE.findall("/localhost+4873/example.git@1.0.0")
+        for cand in ioc_scan._candidates(tok)
+    }
+
+
+@pytest.mark.parametrize("line", [
+    "git+https://github.com/someone/aiocpa.git@v1.0",
+    "git+https://github.com/someone/aiocpa.git#egg=foo",
+    "git+https://github.com:443/someone/aiocpa.git@v1.0",
+    "git+ssh://git@github.com/someone/aiocpa",
+    "git+ssh://git@github.com/someone/aiocpa.git@v1.0",
+    "aiocpa-fork @ git+https://user:token@github.com:8443/someone/aiocpa.git@main",
+    "git+https://github.com:443/someone/aiocpa.git@release/1.x",
+    "git+ssh://git@github.com/someone/aiocpa  # maintained fork",
+    "fork @ git+ssh://git@github.com:22/someone/aiocpa.git ; python_version >= \"3.8\"",
+    "alias @ git+ssh://git@git.example/O'Brien/aiocpa.git@main",  # `'` is a legal path char
+    "fork @ git+ssh://git@github.com/someone/aiocpa.git\t; python_version >= \"3.8\"",
+])
+def test_pip_vcs_url_names_its_repository(tmp_path, monkeypatch, line) -> None:
+    # A VCS requirement installs whatever the repository builds: its name counts.
+    repo = _own_repo(tmp_path, "requirements.txt", line + "\n")
+    assert _run_main(monkeypatch, repo, _policy(tmp_path / "ioc.txt", "aiocpa"), "--offline") == 2
+
+
+def test_pip_vcs_url_beside_a_clean_pin_keeps_a_version_scoped_hit(tmp_path, monkeypatch) -> None:
+    # The URL install is not the pinned clean release, so the pin cannot clear it.
+    repo = _own_repo(tmp_path, "requirements.txt",
+                     "aiocpa==1.0\nfoo @ git+ssh://git@github.com/someone/aiocpa\n")
+    policy = _policy(tmp_path / "ioc.txt", "VERSION: PyPI | aiocpa | 9.9")
+    assert _run_main(monkeypatch, repo, policy, "--offline") == 2

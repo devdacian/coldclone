@@ -15242,12 +15242,12 @@ VERSION: npm | aio-commerce-lib-config | 22.0.0
 # npm instrumentation-undici — GHSA-xqrc-pjq4-v9m9 ; MAL-2026-20437 ; https://firewall.lpm.dev/npm/instrumentation-undici
 VERSION: npm | instrumentation-undici | 3.0.4
 VERSION: npm | instrumentation-undici | 3.0.5
-# Residual (accepted, fails safe to review): a package-lock.json workspace record (`"link": true`, no version)
-# for a squatted name still halts its target's own monorepo as VERSION UNVERIFIED — today open-telemetry/
-# opentelemetry-js, epam/ketcher and Kong/insomnia — until the npm extractor treats local workspace links as
-# non-registry records. Other squats of a project's internal name may likewise halt only that project's repo.
-# Likewise an unrelated project can be refused solely because its npm lockfile's own root `name` equals a
-# package-wide entry (e.g. a personal repo named like a squat); recognize such a HIT and review, it fails safe.
+# A lockfile names its own project too (package-lock root / workspace links, pnpm `link:` importers, Yarn
+# Berry and Bun workspaces, Cargo source-less crates, Bundler `PATH remote: .` gems). The scanner reports
+# such a name as a non-gating NOTE, not a HIT, when the lockfile has no registry install of it
+# (open-telemetry/opentelemetry-js, epam/ketcher, Kong/insomnia, nrwl/nx, TanStack/router, personal repos
+# named like a squat). Residual (accepted, fails safe to review): shapes the extractors cannot read (e.g. a
+# Yarn `link:` whose locator is a `file:` package) still halt a squatted project's own repo.
 # Excluded collisions with no known non-placeholder release: npm aemath; npm birmingham, npm malaga, npm mysore (only a 0.0.0-stage reservation, LPM: allowed).
 # source: vendor / researcher reports 2026-11-17..2026-12-02 (Socket, StepSecurity, Aikido, SafeDep,
 # Xygeni digests 94-95, Corgea, OpenSourceMalware, Ossprey, Snyk, Veracode, Packagist blog) and the

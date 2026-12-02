@@ -55,11 +55,12 @@ first `\n---\n` into the env lockfile and the main lockfile, each verified on
 its own, with `configDependencies` / `packageManagerDependencies` importer
 entries checked like other dependencies), Bun (`bun.lock` text and the binary `bun.lockb`, formats 2 and 3), and
 Cargo (a `[[package]]` version is trusted only with a `registry+` / `sparse+`
-source or none, which Cargo writes for the project's own workspace and path crates; a git
-source keeps the hit, because its version comes from the checkout's own `Cargo.toml`, not a
-published release. Like any lockfile record that no longer matches its manifest, a no-source
-record naming no workspace or path crate is dropped by a non-`--locked` Cargo build, which
-resolves that crate again if the manifest still needs it). npm-family package managers download a recorded tarball URL verbatim
+source; a record with no source is the project's own workspace or path crate and is
+treated as described under "own project" below; a git source keeps the hit, because its
+version comes from the checkout's own `Cargo.toml`, not a published release. Like any
+lockfile record that no longer matches its manifest, a no-source record naming no workspace
+or path crate is dropped by a non-`--locked` Cargo build, which resolves that crate again
+if the manifest still needs it). npm-family package managers download a recorded tarball URL verbatim
 (package-lock and Yarn Classic `resolved`, pnpm `resolution.tarball`, Bun's
 tarball field), and a hand-edited lockfile can forge the matching `integrity`
 too. So a version is only trusted when that URL is exactly the
@@ -99,7 +100,8 @@ Python exact extraction (`PyPI`) covers three files. PEP 440 equality applies
   same family the sanitizer recognizes — plus any in-tree file reached by an
   include), read like pip (its line splitting, `\` continuation and comment rules): only `name[extras] == V` (optional environment marker and
   `--hash` options) pins a release. A range, bare name, `===`, wildcard, URL,
-  editable/VCS line, or `${VAR}` naming the package keeps the hit; a bare wheel or
+  editable/VCS line (whose repository name counts, past URL credentials or a port),
+  or `${VAR}` naming the package keeps the hit; a bare wheel or
   sdist URL/path is recognized by its filename (also percent-decoded). Index
   options (`--extra-index-url`, `-f`, …) do not change which release a pin names.
   A requirements file pip would decode as something else (a UTF-16/32
@@ -145,7 +147,8 @@ of any other name (`BUNDLE_GEMFILE`, `--gemfile`), or one placed by
 only when its file name matches one of these patterns. Only a spec row in a `GEM` source section is trusted. It is
 compared by Gem::Version equality (`1.1.3.0` is `1.1.3`), and the platform suffix
 is ignored (`1.1.3-x86_64-linux` is `1.1.3`). A target resolved from a `GIT`,
-`PATH`, or `PLUGIN SOURCE` section keeps the hit, as does an unknown section, a
+`PLUGIN SOURCE` or out-of-tree `PATH` section keeps the hit (an in-tree `PATH` gem
+is the project's own, see below), as does an unknown section, a
 source-section row that is not a Bundler option, `specs:` marker, spec row or
 dependency row, a target spec whose version or platform is malformed, a
 merge-conflict marker, invalid UTF-8, a byte-order mark, or a bare CR. Rows in
@@ -162,6 +165,33 @@ closed. On older Pythons the TOML extractors cannot verify a version (a
 version-scoped name halts), and a TOML lockfile containing an escape that could
 spell a name (`\u`, `\U`, `\x`, or a line-ending backslash) fails closed. The
 non-default-host `NOTE` below is npm-only; Python index hosts are not reported.
+
+A lockfile also names its own project, and such a record is not a registry
+install and contributes no version: package-lock's root `name`, a `"link": true`
+record whose `resolved` is a folder of the same tree with its own non-fetching
+record, or a `file:<folder>` dependency; a pnpm importer dependency
+`link:<path>` to another importer of the tree; a Yarn Berry
+`<name>@workspace:<dir>` entry (or a `link:` folder of an in-tree workspace); a
+Bun workspace (its `name`, or a `<name>@workspace:<dir>` package of a listed
+workspace; a declared dependency still needs its own install record); a Cargo
+`[[package]]` with no `source` and one valid version (Cargo omits `source` only for
+the root, workspace members and path crates); and a Bundler `PATH` gem whose
+`remote` is `.` or a folder of the tree (with Bundler's default gemspec `glob` and a
+well-formed version). When a listed name appears only as the
+project's own, the scan prints a non-gating `NOTE` naming it instead of a HIT (a
+dependency-confusion squat of a monorepo's internal name must not halt that
+monorepo; if the repo is that package's own source, the note says so). A
+registry install of the same name in the lockfile is classified as usual (a
+package-wide name halts; a version-scoped one halts unless its trusted locked
+release is outside the listed set), and a record the extractor cannot read still
+halts. A git dependency is not read as a renamed install of
+a package just because its GitHub / GitLab / Bitbucket owner shares the
+package's name (`github:chalk/chalk-pipe`); the repository name still counts
+(`github:someone/chalk.git` names `chalk`). This only affects renamed-install
+evidence: a package-wide listed name that a lockfile mentions only as a git owner
+still halts at the name match. pnpm's own git spellings (a 5.x/6.0 `github.com/<owner>/<repo>/<sha>` key, a
+leaf snapshot written as `<name>@https://codeload.github.com/...: {}`) are not
+masked, so there an owner named like a listed package still halts.
 
 The tarball's host is not part of that check, so private registries and
 mirrors keep working. Instead, the scan prints a non-gating `NOTE` listing
