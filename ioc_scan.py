@@ -1237,6 +1237,28 @@ def _yarn_fetches_package(
     )
 
 
+# Fifteen decimal digits keep each component and its next value within JS's
+# safe integer range, including the implicit upper bound of a caret or tilde.
+_YARN_CLASSIC_RANGE_CORE = re.compile(
+    r"(?:0|[1-9][0-9]{0,14})(?:\.(?:0|[1-9][0-9]{0,14})){2}"
+)
+
+
+def _yarn_classic_selector_conflicts(selector: str, version: str, alias: bool) -> bool:
+    release = version.partition("+")[0]  # build metadata does not affect precedence
+    if selector.startswith(("^", "~")):
+        # Classic re-resolves inconsistent direct semver ranges. An npm alias
+        # is an exotic selector and does not go through that resolver check.
+        if (alias or not _YARN_CLASSIC_RANGE_CORE.fullmatch(selector[1:])
+                or not _YARN_CLASSIC_RANGE_CORE.fullmatch(release.partition("-")[0])):
+            return False
+        # A stable range excludes prereleases, including those of its base.
+        return not _yarn_range_selects_version(selector, release)
+    # An exact pin names a specific release, even when it belongs to an alias.
+    pin = selector.removeprefix("=").lstrip().removeprefix("v")
+    return _is_exact_registry_version(pin) and pin.partition("+")[0] != release
+
+
 def _extract_yarn_classic_version_info(
     lines: list[str], package: str
 ) -> LockfilePackageVersions:
@@ -1249,11 +1271,12 @@ def _extract_yarn_classic_version_info(
         selectors = []
         for part in descriptors:
             descriptor = part.strip().strip("\"'")
-            if _yarn_alias_target(descriptor) is not None:
+            alias = _yarn_alias_target(descriptor) is not None
+            if alias:
                 descriptor = descriptor.partition("@npm:")[2]
             if _yarn_descriptor_name(descriptor) == package:
                 selector = descriptor[len(package) + 1:].strip()
-                selectors.append(selector.removeprefix("=").lstrip().removeprefix("v"))
+                selectors.append((selector, alias))
         if not selectors:
             # Yarn fetches `resolved` verbatim: another identity whose tarball
             # names the package is a renamed install, not unrelated metadata.
@@ -1301,13 +1324,8 @@ def _extract_yarn_classic_version_info(
         if (
             any(_has_fetch_marker(part) or "@file:" in part for part in descriptors)
             or not _is_exact_registry_version(version)
-            # An exact descriptor inconsistent with its lock record can cause
-            # Yarn to resolve again. SemVer ignores build metadata for equality.
-            or any(
-                _is_exact_registry_version(pin)
-                and pin.partition("+")[0] != version.partition("+")[0]
-                for pin in selectors
-            )
+            or any(_yarn_classic_selector_conflicts(selector, version, alias)
+                   for selector, alias in selectors)
             or resolved is None
             or not _yarn_classic_resolved_matches(resolved, package, version)
         ):
@@ -1425,7 +1443,7 @@ def _yarn_npm_locator(value: str | None) -> tuple[str, str] | None:
 
 
 def _yarn_range_selects_version(range_spec: str, version: str) -> bool:
-    """Evaluate the closed exact/^/~ range forms used by compat patches."""
+    """Compare a numeric release with a three-component exact, caret or tilde selector."""
     match = re.fullmatch(
         r"(?P<operator>[~^]?)(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)",
         range_spec,

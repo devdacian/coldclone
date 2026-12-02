@@ -839,12 +839,25 @@ def test_yarn_classic_and_structurally_valid_berry_locators_are_exact(
     ("keyv", "keyv@^4, keyv@4.5.4", "4.5.4", False),
     ("keyv", "keyv@6.0.0-beta.2", "6.0.0-beta.1", True),
     ("keyv", "keyv@v4.5.4+one", "4.5.4+two", False),
-    ("keyv", "keyv@^6.0.0", "4.5.4", False),  # ranges are outside this check
+    ("keyv", "keyv@^6.0.0", "4.5.4", True),
+    ("keyv", "keyv@^4.1.0", "4.5.4+build", False),
+    ("keyv", "keyv@^4.1.0", "4.5.4-beta.1", True),
+    ("keyv", "keyv@^0.2.1", "0.3.0", True),
+    ("keyv", "keyv@^0.0.3", "0.0.4", True),
+    ("keyv", "keyv@~4.5.0", "4.5.4", False),
+    ("keyv", "keyv@~4.5.5", "4.5.4", True),
+    ("keyv", "keyv@^4.0.0, keyv@~4.4.0", "4.5.4", True),
+    ("keyv", "keyv@^6", "4.5.4", False),
+    ("keyv", '"keyv@=^6.0.0"', "4.5.4", False),
+    ("keyv", "keyv@^6.0.0-beta.1", "4.5.4", False),
+    ("keyv", "keyv@^9007199254740992.0.0", "4.5.4", False),
+    ("@scope/keyv", '"@scope/keyv@~4.4.0"', "4.5.0", True),
+    ("@scope/keyv", '"local@npm:@scope/keyv@^6.0.0"', "4.5.4", False),
     ("@scope/keyv", '"@scope/keyv@v6.0.0"', "4.5.4", True),
     ("@scope/keyv", '"local@npm:@scope/keyv@6.0.0"', "4.5.4", True),
     ("@scope/keyv", '"local@npm:@scope/keyv@=4.5.4"', "4.5.4", False),
 ])
-def test_yarn_classic_exact_selector_agrees_with_release(tmp_path, name, header, locked, unverified):
+def test_yarn_classic_selector_agrees_with_release(tmp_path, name, header, locked, unverified):
     base = name.rsplit("/", 1)[-1]
     repo = _write_repo(tmp_path, "yarn.lock", (
         f'{header}:\n  version "{locked}"\n'
@@ -854,9 +867,10 @@ def test_yarn_classic_exact_selector_agrees_with_release(tmp_path, name, header,
     assert [hit.version_unverified for hit in _scan_hits(repo, policy)] == ([True] if unverified else [])
 
 
-def test_yarn_classic_stale_record_preserves_independent_match(tmp_path):
+@pytest.mark.parametrize("selector", ["7.0.0", "^7.0.0"])
+def test_yarn_classic_stale_record_preserves_independent_match(tmp_path, selector):
     repo = _write_repo(tmp_path, "yarn.lock", (
-        f'keyv@7.0.0:\n  version "6.0.0"\n  resolved "{_KEYV_600}"\n'
+        f'keyv@{selector}:\n  version "6.0.0"\n  resolved "{_KEYV_600}"\n'
     ))
     policy = _keyv_policy(tmp_path)
     assert _scan_hits(repo, policy)[0].version_unverified

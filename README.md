@@ -88,7 +88,12 @@ extraction budget) is still a refusal, and its report names the listed releases 
 A separately verified record for a listed release still identifies that release.
 In Yarn Classic, an exact selector such as `keyv@6.0.0` paired with a
 `4.5.4` record is unverified. The check includes grouped selectors and npm
-aliases. For ranges and tags, the scanner uses the recorded release and tarball.
+aliases. Direct `^x.y.z` and `~x.y.z` selectors with stable numeric bounds also
+have to admit the recorded release. For example, `^6.0.0` paired with `4.5.4`
+is unverified. A manifest's `resolutions` override can intentionally produce
+this mismatch. The scanner still reports the lock record as unverified.
+This comparison covers up to 15 digits per numeric component.
+Alias ranges, other range forms and tags use the recorded release and tarball.
 
 Python dependency checks use PEP 503 name normalization and PEP 440 equality
 (`1.82.7.0` is `1.82.7`; local `+tag` versions are untrusted):
