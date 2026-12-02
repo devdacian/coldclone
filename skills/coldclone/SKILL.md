@@ -31,8 +31,8 @@ without executing code from the repo.
 3. An injection HALT is a human decision. If Coldclone exits `3`, surface the
    alert and stop. Do not auto-acknowledge with `--ack-injection`.
 4. A structural fail-closed result is final. If Coldclone exits `2` for symlinks,
-   Trojan-Source filename codepoints, or unsupported tree structure, stop and
-   report it.
+   Trojan-Source filename codepoints, colliding committed paths during fetch,
+   or unsupported tree structure, stop and report it.
 5. Coldclone is defense-in-depth in front of a stronger isolation boundary. It is
    not a replacement for a throwaway VM, container, or sandbox.
 

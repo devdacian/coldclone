@@ -858,17 +858,15 @@ def scan_filenames(repo: Path, folder_mode: bool = False) -> tuple[list[tuple[Pa
             if na:
                 warn.append(f"WARN non-ascii filename {(dp / nm).relative_to(repo)}"
                             f" — {', '.join(na)}")
-        # Case-collision (best-effort): two entries casefold-equal. On a
-        # case-insensitive host volume (the macOS default this runs on) the
-        # collision already collapsed at clone time and is undetectable here;
-        # this fires on a case-sensitive volume / Linux host.
+        # Fetch checks the committed spellings. Standalone sanitize can only
+        # compare the names that coexist on this filesystem.
         seen: dict[str, str] = {}
         for nm in entries:
-            key = nm.casefold()
+            key = unicodedata.normalize("NFC", unicodedata.normalize("NFC", nm).casefold())
             if key in seen and seen[key] != nm:
                 where = dp.relative_to(repo) if dp != repo else Path(".")
                 warn.append(f"WARN case-collision in {where}/ — {seen[key]!r} vs "
-                            f"{nm!r} (one shadows the other on a case-insensitive FS)")
+                            f"{nm!r} (same spelling after case folding and Unicode normalization)")
             else:
                 seen.setdefault(key, nm)
     return fatal, warn
@@ -897,7 +895,7 @@ def scan_filenames(repo: Path, folder_mode: bool = False) -> tuple[list[tuple[Pa
 # omission is intentional, not an oversight — cf. the LEFT_LIVE test invariant
 # and the Makefile mention in the manifest text): Makefile (recipe scanning is
 # high-FP and already flagged generically in MANIFEST), Gemfile (out of the
-# Solidity/Rust/Python/JS/Go core), Pipfile / `.in` pip-tools variants, and
+# Solidity/Rust/Python/JS/Go core), Pipfile, and
 # lockfiles (the IoC scanner's job, not content-WARN). A2.1 covers go.mod/go.work
 # `replace`, composer.json `scripts`, and the requirements-file family.
 CONTENT_WARN_NAMES = {
@@ -924,17 +922,20 @@ WARN_COMPOSER_ELEM_CAP = 50        # max str elements scanned per array composer
 # requirements/base.txt, constraints.txt, …) — a PREDICATE, not a name-set
 # member, or the modal split layout silently never fires.
 _REQUIREMENTS_NAME_RE = re.compile(   # bounded quantifiers (ReDoS invariant)
-    r"(?:requirements[\w.-]{0,128}|[\w.-]{1,128}-requirements|constraints[\w.-]{0,128})\.txt")
+    r"(?:requirements[\w.-]{0,128}|[\w.-]{1,128}-requirements|constraints[\w.-]{0,128})\.(?:txt|in)")
 
 
 def _is_requirements_file(dp: Path, nm: str, repo: Path | None = None) -> bool:
-    if _REQUIREMENTS_NAME_RE.fullmatch(nm):
+    name = nm.lower()
+    if not name.endswith((".txt", ".in")):
+        return False
+    if _REQUIREMENTS_NAME_RE.fullmatch(name):
         return True
-    # requirements/*.txt — a `requirements` dir inside the repo, not a clone
-    # that happens to be named `requirements` (ioc_scan.py mirrors this).
-    if nm.endswith(".txt") and dp.name == "requirements" and dp != repo:
-        return True
-    return False
+    # Only directories inside the scan root establish the requirements/ convention.
+    parents = dp.relative_to(repo).parts if repo is not None else (dp.name,)
+    return any(part.lower() == "requirements" for part in parents)
+
+
 _STD_PY_BACKENDS = {"setuptools.build_meta", "setuptools.build_meta:__legacy__",
                     "flit_core.buildapi", "hatchling.build", "poetry.core.masonry.api",
                     "pdm.backend", "maturin"}

@@ -14812,7 +14812,7 @@ VERSION: npm | obfuscation-detector | 3.1.0
 # npm youseethemoney: GHSA-r6j6-xjc5-xfx9 ; MAL-2026-20425
 VERSION: npm | youseethemoney | 1.0.1
 
-# Not listed (advisory judged a false positive with high confidence after review): npm @bananacool467/ui-tools, npm kartykgithub-bulk-versions, npm skilldrop-cli.
+# Not listed (advisory judged a false positive after review): npm kartykgithub-bulk-versions, npm skilldrop-cli.
 
 # source: GHSA / OSV malware records above — queried 2026-12-02
 # Malicious packages whose name is a live, unrelated package in another ecosystem. A plain
@@ -17562,8 +17562,8 @@ VERSION: npm | @dydxprotocol/v4-client-js | 3.4.1
 #   placeholder, and disputed versions (@nx/key 5.0.7, @sameepsi/sor 2.0.2,
 #   @dev-blinq/cucumber_client 1.0.739, PyPI google-cloud-datacatalog-lineage-producer-client 0.2.7,
 #   PyPI libtpu-nightly 0.1.dev20230207). Online scans still query OSV for other versions of a
-#   listed package, and OSV records some clean pre-incident releases (e.g. @ensdomains/buffer
-#   0.1.1): such a pin halts online but not with --offline.
+#   listed package. The scanner discounts only independently disputed release/advisory revisions.
+#   A new or revised malicious advisory can still halt the scan.
 VERSION: PyPI | a3s-code | 5.2.8
 VERSION: PyPI | a3s-code | 5.3.3
 VERSION: PyPI | always-updates | 139.2
@@ -18428,6 +18428,11 @@ VERSION: npm | @aubea/mars | 1.2.8
 VERSION: npm | @aubea/mars | 1.2.9
 VERSION: npm | @avi892nash/aegis-grid-runner | 0.3.3
 VERSION: npm | @axinom/mosaic-cli | 0.52.0-rc.2
+# The maintainer requested inclusion of 0.1.8-beta in MAL-2026-13416 and confirmed the
+# optional terminal lacked authentication through this release. Keep this record. The
+# maintainer describes a vulnerability in an intentional feature. The other eight beta
+# releases remain OSV-only while the malware classification is disputed.
+# https://github.com/ossf/malicious-packages/issues/1474
 VERSION: npm | @bananacool467/ui-tools | 0.1.8-beta
 VERSION: npm | @builder.io/dev-tools | 1.64.2-dev.202606082025.8ce823363
 VERSION: npm | @c8o/nimbus-core | 1.0.13
@@ -26837,3 +26842,55 @@ VERSION: Go | github.com/xpos587/git2md | v0.0.0-20260503100027-79bdb26ca95d
 #
 # Other ecosystems remain outside this reconciliation. Earlier npm holds:
 #   npm:currency-player npm:zwplayer-react-sl
+
+# Targeted npm release reconciliation, 2026-12-02.
+# The jest-canvas-mock maintainer compromise on May 19 affected three releases.
+# source: https://osv.dev/vulnerability/MAL-2026-4136
+VERSION: npm | jest-canvas-mock | 2.5.3
+VERSION: npm | jest-canvas-mock | 2.6.3
+VERSION: npm | jest-canvas-mock | 2.7.3
+
+# OX identified both November releases. MAL-2026-11986 also lists 0.0.16.
+# source: https://www.ox.security/blog/polinrider-returns-hijacked-npm-packages-use-ethereum-blockchain-to-conceal-malware-infrastructure/
+VERSION: npm | server-hemera-mongo | 0.0.15
+VERSION: npm | server-hemera-mongo | 0.0.16
+# GitHub identifies 1.3.4 alongside the previously listed 1.3.1.
+# source: https://github.com/advisories/GHSA-mpj9-fjvr-r52h
+VERSION: npm | mcfly-semantic-release | 1.3.4
+
+# QiAnXin's Angular typosquat roster lists the first three releases. ReversingLabs
+# also identifies 8.7.6. npm's time map puts all four in the September 2023 campaign.
+# source: https://sandbox.qianxin.com/blog/tw/2023/09/28/large-scale-typosquat-attack-aim-to-angular-react/
+# source: https://osv.dev/vulnerability/MAL-2026-7105
+VERSION: npm | aangularjs | 1.0.0
+VERSION: npm | aangularjs | 1.1.2
+VERSION: npm | aangularjs | 1.1.4
+VERSION: npm | aangularjs | 8.7.6
+
+# Google attributes both npm impersonations to the micresoft account. The two
+# first releases were published one minute apart, hours before the second pair.
+# Both GitHub advisories cover all versions. Exclude npm's later takedown stubs.
+# source: https://osv.dev/vulnerability/MAL-2026-3650
+# source: https://github.com/advisories/GHSA-3597-r7mj-54v6
+# source: https://github.com/advisories/GHSA-56v6-hm44-xw6g
+VERSION: npm | microsoft-applicationinsights-common | 3.4.1
+VERSION: npm | ms-graph-types | 2.43.1
+
+# Reviewed holds. Among 705 identities in the archived GHSA block, the third
+# open-ended MAL record is metricflow-tracker. Only 1.0.0 has a release-specific
+# behavioral report. The eight later historical releases remain OSV-only.
+# https://osv.dev/vulnerability/MAL-2026-4805
+# Across the 77 npm VERSION-only tracker names, all non-placeholder releases of
+# arjvg are listed. Earlier flowframe/auth-handler releases predate the takeovers.
+# streamlinear 1.0.0 is a later recreation without attribution to the attacker.
+# https://github.com/advisories/GHSA-rgxv-gxhw-2rrg
+# https://registry.npmjs.org/streamlinear
+# Hold @emilgroup/discount-sdk 1.14.0 and 1.14.1-beta.8/.9. The scanner's own
+# beta.8 analysis found no malicious behavior. The two betas and beta.11 have
+# identical files apart from their manifests and READMEs.
+# https://osv.dev/vulnerability/MAL-2026-2074
+# Hold nitroping 0.2.3–0.2.14 and 1.0.0, and unemail 0.5.0. Their npm provenance
+# identifies the projects' release workflows. The reports give no corroborating
+# evidence of a later compromise. OSV can still flag these scanner findings.
+# https://osv.dev/vulnerability/MAL-2025-191134
+# https://osv.dev/vulnerability/MAL-2025-191440

@@ -19,7 +19,8 @@ boundary (a throwaway VM, container, or sandbox), not a replacement for one.
    Surface the alert to the operator; only a human who has reviewed it re-runs with
    `--ack-injection`. The ack is host-side, never repo-controlled.
 4. **A structural fail-closed (exit `2`) is final** — symlinks, Trojan-Source
-   filename codepoints, or a non-git tree. No override. Stop and report.
+   filename codepoints, a non-git tree in git mode, or colliding committed paths
+   during fetch. No override. Stop and report.
 
 ## Workflow
 
@@ -41,7 +42,7 @@ boundary (a throwaway VM, container, or sandbox), not a replacement for one.
 
 - **`coldclone.sh`** — `prep | fetch | scan | sanitize | check | push | pull`.
   Exit `0` ok · `1` refusal/usage (a known-malicious-dependency hit surfaces as a
-  refusal) · `2` environment problem · `3` injection-halt.
+  refusal) · `2` structural or environment failure · `3` injection-halt.
 - **`sanitize_repo.py <repo> [--dry-run] [--check] [--quiet] [--json] [--ack-injection]`**.
   Exit `0` ok · `2` structural fail-closed (tier 1) · `3` injection-halt (tier 2).
 - **`ioc_scan.py <repo> [--ioc-list <path>]`** — read-only. Exit `0` clean · `2` indicator hit ·

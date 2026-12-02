@@ -219,6 +219,14 @@ def test_case_collision_warn(tmp_path):
     assert "case-collision" in cp.stdout
 
 
+def test_canonically_equivalent_names_warn_on_disk(tmp_path, monkeypatch):
+    # Supply both directory entries even when the test volume merges these names.
+    entries = [(str(tmp_path), [], ["É.txt", "e\u0301.txt"])]
+    monkeypatch.setattr(_mod.os, "walk", lambda *args, **kwargs: iter(entries))
+    fatal, warnings = _mod.scan_filenames(tmp_path)
+    assert not fatal and any("case-collision" in w for w in warnings)
+
+
 # --- 6. Content WARN (fail-open) ------------------------------------------------
 def test_foundry_ffi_warn(tmp_path):
     repo = mkrepo(tmp_path)
@@ -1828,7 +1836,9 @@ def test_requirements_line_continuation_join(tmp_path):
     ("requirements-dev.txt", None),
     ("dev-requirements.txt", None),
     ("constraints.txt", None),
-    ("base.txt", "requirements"),                   # requirements/*.txt
+    ("base.txt", "requirements"),
+    ("ci-requirements.IN", None),
+    ("base.In", "deps/ReQuIrEmEnTs/platforms/linux"),
 ])
 def test_requirements_name_predicate_scanned(tmp_path, name, sub):
     repo = mkrepo(tmp_path)

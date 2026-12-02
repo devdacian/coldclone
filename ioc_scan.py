@@ -27,8 +27,8 @@ extracted locally from npm-family (package-lock, Yarn, pnpm, Bun text and
 binary), Cargo, Go, Packagist, Python locks and dependency declarations
 (PEP 440 equality), and RubyGems (Bundler lockfile GEM-source specs;
 Gem::Version equality) lockfiles. The pip requirements family
-(`requirements*.txt`, `*-requirements.txt`, `constraints*.txt`,
-`requirements/*.txt`) is discovered by name, and its `-r` / `-c` includes are
+(requirements/constraints .txt and .in names, and .txt/.in descendants of
+a requirements/ directory) is discovered case-insensitively, and its `-r` / `-c` includes are
 followed to in-tree files, which are read as requirements whatever their name.
 A VERSION-only package (no plain entry) is ecosystem-scoped and matches only
 that ecosystem's lockfiles. By default the scanner
@@ -118,7 +118,7 @@ _LOCKFILE_NAMES = frozenset({
 # requirements/base.txt, constraints.txt, …), all read as `requirements.txt`.
 # Mirrors sanitize_repo.py's predicate exactly (a test asserts parity).
 _REQUIREMENTS_NAME_RE = re.compile(   # bounded quantifiers (ReDoS invariant)
-    r"(?:requirements[\w.-]{0,128}|[\w.-]{1,128}-requirements|constraints[\w.-]{0,128})\.txt")
+    r"(?:requirements[\w.-]{0,128}|[\w.-]{1,128}-requirements|constraints[\w.-]{0,128})\.(?:txt|in)")
 # pip's own spellings: a nested file that is a URL is fetched, and `${VAR}` is
 # expanded from the install environment.
 _PIP_SCHEME_RE = re.compile(r"^(http|https|file):", re.I)
@@ -146,11 +146,15 @@ _BUNDLER_LOCKFILE_NAME_RE = re.compile(r"gems\.locked|Gemfile[._-][\w.-]{1,255}\
 _APPRAISAL_LOCKFILE_NAME_RE = re.compile(r"[\w-][\w.-]{0,255}\.gemfile\.lock")
 
 
-def _is_requirements_name(parent_name: str | None, name: str) -> bool:
-    """True for a pip requirements-family file; `parent_name` is None at the root."""
+def _is_requirements_file(dp: Path, nm: str, repo: Path | None = None) -> bool:
+    name = nm.lower()
+    if not name.endswith((".txt", ".in")):
+        return False
     if _REQUIREMENTS_NAME_RE.fullmatch(name):
         return True
-    return name.endswith(".txt") and parent_name == "requirements"
+    # Only directories inside the scan root establish the requirements/ convention.
+    parents = dp.relative_to(repo).parts if repo is not None else (dp.name,)
+    return any(part.lower() == "requirements" for part in parents)
 
 
 def _lockfile_kind(path: Path, root: Path | None = None) -> str | None:
@@ -165,7 +169,7 @@ def _lockfile_kind(path: Path, root: Path | None = None) -> str | None:
     if re.fullmatch(r"pylock\.[^.]+\.toml", path.name):
         return "pylock.toml"
     parent_name = None if root is not None and path.parent == root else path.parent.name
-    if _is_requirements_name(parent_name, path.name):
+    if _is_requirements_file(path.parent, path.name, root):
         return "requirements.txt"
     if _BUNDLER_LOCKFILE_NAME_RE.fullmatch(path.name) or (
         parent_name == "gemfiles"
@@ -1242,13 +1246,15 @@ def _extract_yarn_classic_version_info(
         descriptors = header.split(",")
         # An alias descriptor (`local@npm:target@range`) installs `target`;
         # its local name is not an install of a package by that name.
-        alias_targets = {_yarn_alias_target(part) for part in descriptors}
-        names = {
-            _yarn_descriptor_name(part)
-            for part in descriptors
-            if _yarn_alias_target(part) is None
-        }
-        if package not in names and package not in alias_targets:
+        selectors = []
+        for part in descriptors:
+            descriptor = part.strip().strip("\"'")
+            if _yarn_alias_target(descriptor) is not None:
+                descriptor = descriptor.partition("@npm:")[2]
+            if _yarn_descriptor_name(descriptor) == package:
+                selector = descriptor[len(package) + 1:].strip()
+                selectors.append(selector.removeprefix("=").lstrip().removeprefix("v"))
+        if not selectors:
             # Yarn fetches `resolved` verbatim: another identity whose tarball
             # names the package is a renamed install, not unrelated metadata.
             if _yarn_fetches_package(header, body, package):
@@ -1295,6 +1301,13 @@ def _extract_yarn_classic_version_info(
         if (
             any(_has_fetch_marker(part) or "@file:" in part for part in descriptors)
             or not _is_exact_registry_version(version)
+            # An exact descriptor inconsistent with its lock record can cause
+            # Yarn to resolve again. SemVer ignores build metadata for equality.
+            or any(
+                _is_exact_registry_version(pin)
+                and pin.partition("+")[0] != version.partition("+")[0]
+                for pin in selectors
+            )
             or resolved is None
             or not _yarn_classic_resolved_matches(resolved, package, version)
         ):
@@ -4435,6 +4448,11 @@ def _read_lockfile_bytes(path: Path, limit: int) -> bytes:
         return stream.read(limit)
 
 
+_ECOSYSTEM_VERSION_KEYS = {
+    "PyPI": _pep440_key, "RubyGems": _gem_version_key, "Packagist": _composer_version_key,
+}
+
+
 _LOCKFILE_VERSION_EXTRACTORS: dict[
     str, Callable[[Path, str, str | None], LockfilePackageVersions]
 ] = {
@@ -4473,11 +4491,45 @@ def _extract_lockfile_version_info(
     return extractor(lockfile, package, text)
 
 
-def _has_malicious_osv_family(vulns: list[dict]) -> bool:
+# Each npm release below has independent evidence against one revision of one
+# advisory. A revised advisory or another record in the same response still gates.
+_DISPUTED_NPM_OSV_RELEASES = {
+    # Pre-incident npm archives contain no campaign install hook or dropper.
+    # https://archive.softwareheritage.org/api/1/directory/4c15b9c34fca05c991d4b43a678f3cdcccf7221c/
+    # https://safedep.io/ti/packages/npm/%40antv/li-sam-assets/
+    "@antv/li-sam-assets": ("MAL-2026-4064", "2026-05-20T19:16:39.262663843Z", ("0.1.4",)),
+    # The maintainer identifies two November 2025 publishes. Both March 2024
+    # registry tarballs lack the worm files and install hooks.
+    # https://www.asyncapi.com/blog/shai-hulud-postmortem
+    "@asyncapi/studio": ("MAL-2025-190863", "2025-11-26T00:08:02.120184Z", ("0.20.1", "0.20.2")),
+    # The archived 2023 release matches the preceding release's JS and Solidity.
+    # https://github.com/github/advisory-database/issues/10743
+    "@ensdomains/buffer": ("MAL-2025-190866", "2025-11-26T00:08:10.790441Z", ("0.1.1",)),
+    # The archived npm release's JS and manifest match the maintainer's 2017 tree.
+    # https://archive.softwareheritage.org/api/1/directory/3a8c24450880ad5094354d1e7405f8c0ef6d246d/
+    # https://github.com/trashify/hyperterm-hipster/tree/dfba1cc8c74bdaf7a7e066ca2bc599e435647429
+    "hyperterm-hipster": ("MAL-2025-190967", "2025-11-26T00:09:39.191208Z", ("1.0.3",)),
+    # Both registry tarballs match these five maintainer files apart from the
+    # 0.45.4 manifest version. Neither contains the advisory's hook or ELF.
+    # https://github.com/weavedb/weavedb/tree/2000ca3c1faf6bbe8d1a742221a18f3aa4a7ea36/sdk/base
+    "weavedb-base": ("MAL-2026-4715", "2026-07-08T19:46:49.267166126Z", ("0.45.2", "0.45.4")),
+}
+
+
+def _has_malicious_osv_family(
+    vulns: list[dict], *, ecosystem: str = "", package: str = "", version: str = ""
+) -> bool:
     """Return true when OSV identifies malicious code in the package/version."""
     malicious_markers = {"malicious-code", "malicious code"}
 
+    disputed_revision = None
+    if ecosystem == "npm" and package in _DISPUTED_NPM_OSV_RELEASES:
+        advisory, modified, releases = _DISPUTED_NPM_OSV_RELEASES[package]
+        if version in releases:
+            disputed_revision = (advisory, modified)
     for vuln in vulns:
+        if (vuln.get("id"), vuln.get("modified")) == disputed_revision:
+            continue
         identifiers = [vuln.get("id")]
         aliases = vuln.get("aliases")
         if isinstance(aliases, list):
@@ -5515,10 +5567,7 @@ def classify_ioc_hits(
         )
         # PEP 440 / Gem::Version equality where the ecosystem defines it:
         # `1.82.7.0` is the denied PyPI 1.82.7, `1.1.3.0` the denied gem 1.1.3.
-        version_key = {"PyPI": _pep440_key, "RubyGems": _gem_version_key,
-                       "Packagist": _composer_version_key}.get(
-            ecosystem or "", str
-        )
+        version_key = _ECOSYSTEM_VERSION_KEYS.get(ecosystem, str)
         locked = {version_key(version) for version in version_info.versions}
         matched = [
             (version, line_no)
@@ -5555,7 +5604,8 @@ def classify_ioc_hits(
                     query_version = version.removeprefix("v")
                 result = query(hit.ioc, ecosystem or "", query_version)
                 if result.status == "success" and _has_malicious_osv_family(
-                    result.vulns
+                    result.vulns, ecosystem=ecosystem or "", package=hit.ioc,
+                    version=query_version,
                 ):
                     unresolved = False
                     classified.append(replace(

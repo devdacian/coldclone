@@ -43,6 +43,8 @@
 #                         git's native submodule-path validation
 #                         (CVE-2018-11235), and the protocol/symlink/LFS guards
 #                         are passed via -c so they apply through --recursive.
+#                         Refuses case-folding or Unicode-normalization collisions
+#                         in the selected commit or any fetched submodule (exit 2).
 #   scan   <repo-dir>     Grep lockfiles for known-malicious dependencies
 #                         (ioc_scan.py). HALTs on a hit. Read-only; no execution.
 #   sanitize <repo-dir>   Run sanitize_repo.py over the assembled (git) tree.
@@ -85,7 +87,7 @@
 #   changes each run — this disables host-key verification (TOFU is lost), so
 #   use it ONLY for a throwaway target you control.
 #
-# Exit codes: 0 ok, 1 refusal/usage, 2 environment problem, 3 injection-halt
+# Exit codes: 0 ok, 1 refusal/usage, 2 structural refusal/environment problem, 3 injection-halt
 # (sanitize/check/push found high-confidence prompt-injection — review the alert,
 # then re-run with --ack-injection once confirmed benign). Note: `scan` and
 # `prep` surface an IoC hit as a REFUSAL (exit 1) — the wrapper translates the
@@ -184,7 +186,8 @@ fetch_submodules() {
     -c protocol.file.allow=never -c protocol.ext.allow=never \
     -c init.templateDir="$_sub_tmpl" \
     "${LFS_OFF[@]}" \
-    submodule update --init --recursive
+    submodule update --init --recursive \
+    || { rm -rf "$_sub_tmpl" "$parent"; die2 "REFUSE: could not assemble pinned submodules"; }
   rm -rf "$_sub_tmpl"
 
   # Persist core.symlinks=false into every fetched submodule's own config, so a
@@ -192,8 +195,10 @@ fetch_submodules() {
   # (the process-scoped -c above only covered the update just run). Parity with
   # the persisted `clone -c core.symlinks=false` on the parent. The sanitize +
   # push --check symlink scans remain the enforced backstop regardless.
-  git -C "$parent" submodule foreach --recursive \
-    'git config core.symlinks false' >/dev/null
+  # Resolve host executables outside the submodule even if PATH contains ".".
+  COLDCLONE_TOOL_DIR="$SCRIPT_DIR" git -C "$parent" submodule foreach --recursive \
+    'sub=$PWD && cd "$COLDCLONE_TOOL_DIR" && python3 -I checkout_paths.py "$sub" && git -C "$sub" config core.symlinks false' >/dev/null \
+    || { rm -rf "$parent"; die2 "REFUSE: fetched submodule verification failed"; }
 }
 
 sanitized_ok() {
@@ -257,7 +262,9 @@ cmd_fetch() {
 
   mkdir -p "$parent"
   local name dest; name=$(basename "$url" .git); dest="$parent/$name"
-  [ -e "$dest" ] && die "refuse: $dest already exists — delete it first (scp/cp nest into existing dirs)"
+  if [ -e "$dest" ] || [ -L "$dest" ]; then
+    die "refuse: $dest already exists — delete it first (scp/cp nest into existing dirs)"
+  fi
 
   echo "fetch: hardened clone -> $dest"
   # Empty fetch template: a host `init.templateDir` (or the default
@@ -273,8 +280,14 @@ cmd_fetch() {
   # URL that may legitimately be a local repo, and whose content is sanitized
   # before reaching the isolation environment); it stays blocked for attacker-
   # controlled SUBMODULE URLs in fetch_submodules.
+  # A colliding default branch can leave missing or incorrect files even after
+  # switching to a clean ref on a case-insensitive filesystem.
+  if [ -n "$ref" ]; then CLONE_FLAGS+=(--no-checkout); fi
+  # Reserve the destination before clone so failure cleanup touches only our tree.
+  mkdir "$dest" || die2 "could not reserve the scratch destination"
   GIT_LFS_SKIP_SMUDGE=1 git -c protocol.ext.allow=never "${LFS_OFF[@]}" \
-    clone --template="$_tmpl" "${CLONE_FLAGS[@]}" "$url" "$dest"
+    clone --template="$_tmpl" "${CLONE_FLAGS[@]}" "$url" "$dest" \
+    || { rm -rf "$_tmpl" "$dest"; die2 "hardened clone failed"; }
   rm -rf "$_tmpl"
 
   # Backstop: inspect the PERSISTED remote URL after clone (catches a token
@@ -285,8 +298,8 @@ cmd_fetch() {
   case "$_purl" in
     *://*)
       _pauth=${_purl#*://}; _pauth=${_pauth%%/*}
-      case "$_pauth" in *@*) rm -rf "$dest"; die "refuse: stored remote URL embeds credentials ($_purl) — clean your git config (no url.insteadOf token rewrite) and retry." ;; esac
-      case "$_purl" in *\?*|*\#*) rm -rf "$dest"; die "refuse: stored remote URL has a query/fragment ($_purl) — strip it and retry." ;; esac ;;
+      case "$_pauth" in *@*) rm -rf "$dest"; die "refuse: stored remote URL embeds credentials — clean your git config (no url.insteadOf token rewrite) and retry." ;; esac
+      case "$_purl" in *\?*|*\#*) rm -rf "$dest"; die "refuse: stored remote URL has a query/fragment — strip it and retry." ;; esac ;;
   esac
 
   # Check out the audit target (branch/tag/commit) BEFORE submodule assembly, so
@@ -299,11 +312,13 @@ cmd_fetch() {
   if [ -n "$ref" ]; then
     echo "fetch: checking out ref: $ref"
     GIT_LFS_SKIP_SMUDGE=1 git -C "$dest" "${LFS_OFF[@]}" -c advice.detachedHead=false \
-      checkout "$ref" \
+      checkout "$ref" -- \
       || { rm -rf "$dest"; die "ref not found in clone: '$ref' — must be a branch, tag, or a commit reachable from one (list with: git ls-remote $url)"; }
     echo "fetch: now at $(git -C "$dest" rev-parse HEAD) ($(git -C "$dest" rev-parse --abbrev-ref HEAD))"
   fi
 
+  python3 -I "$SCRIPT_DIR/checkout_paths.py" "$dest" --allow-empty \
+    || { rm -rf "$dest"; die2 "REFUSE: checkout path verification failed"; }
   if [ -f "$dest/.gitmodules" ]; then
     if [ "$subs" -eq 1 ]; then
       echo "fetch: assembling submodules (pinned + path-validated)"
@@ -532,7 +547,8 @@ cmd_prep() {
   [ -n "$subs" ] && fetch_args+=("$subs")
   # Strip fetch's own REPO_DIR= line from the pass-through; prep emits a single
   # canonical REPO_DIR= line at the end (one machine-readable contract line).
-  out=$(cmd_fetch "${fetch_args[@]}"); echo "$out" | sed '/^REPO_DIR=/d'
+  out=$(set -e; cmd_fetch "${fetch_args[@]}")
+  echo "$out" | sed '/^REPO_DIR=/d'
   repo=$(echo "$out" | sed -n 's/^REPO_DIR=//p')
   [ -n "$repo" ] || die "prep: could not determine repo dir from fetch output"
   cmd_scan "$repo"        # known-malicious-dependency tripwire FIRST — HALTs before sanitize on a hit

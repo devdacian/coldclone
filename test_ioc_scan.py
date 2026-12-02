@@ -279,14 +279,33 @@ def test_canonical_policy_has_pinned_version_and_complete_set_shape() -> None:
         ("RubyGems", "ki8n", "1.0.0"),
         ("npm", "weavedb-base", "0.45.3"),
     }
-    assert len(actual) == 9081
+    assert len(actual) == 9093
     # GHSA withdrew this advisory as a false positive; a backfill must not re-add it.
     assert ("npm", "react-hook-form", "7.73.0") not in actual
     # Same files as the clean 0.45.2 but for the manifest version; OSV lists it anyway.
     assert ("npm", "weavedb-base", "0.45.4") not in actual
     assert expected_sentinels <= actual
-    assert len(iocs) == 20020
-    assert sum(bool(entry.version_evidence) for entry in iocs.values()) == 4208
+    assert len(iocs) == 20021
+    assert sum(bool(entry.version_evidence) for entry in iocs.values()) == 4210
+    # Reconciled exact releases. Preserve the reviewed boundaries on both sides
+    # of the npm takedowns, maintainer compromises and disputed advisories.
+    for name, releases in {
+        "jest-canvas-mock": {"2.5.3", "2.6.3", "2.7.3"},
+        "server-hemera-mongo": {"0.0.12", "0.0.15", "0.0.16"},
+        "mcfly-semantic-release": {"1.3.1", "1.3.4"},
+        "aangularjs": {"1.0.0", "1.1.2", "1.1.4", "8.7.6"},
+        "microsoft-applicationinsights-common": {"3.4.1", "3.4.2"},
+        "ms-graph-types": {"2.43.1", "2.43.2"},
+        "metricflow-tracker": {"1.0.0"},
+        "streamlinear": {"2.3.7"},
+        "@bananacool467/ui-tools": {"0.1.8-beta"},
+        "@emilgroup/discount-sdk": {"1.5.1", "1.5.2", "1.5.3"},
+        "nitroping": {"0.1.1"},
+        "unemail": {"0.3.1"},
+        "hyperterm-hipster": {"1.0.7"},
+    }.items():
+        assert {v for v, _line in iocs[name].version_evidence["npm"]} == releases
+    assert iocs["aangularjs"].scope == frozenset({"npm"})
     # Narrowed: the plain entry stays, its npm VERSION records scope it there.
     assert set(iocs["@asyncapi/specs"].version_evidence) == {"npm"}
     assert iocs["@asyncapi/specs"].scope is None
@@ -812,6 +831,39 @@ def test_yarn_classic_and_structurally_valid_berry_locators_are_exact(
     berry_hit = _scan_hits(berry, policy)[0]
     assert berry_hit.verification == "ioc-list-version-match"
     assert berry_hit.versions == ("6.0.0",)
+
+
+@pytest.mark.parametrize("name,header,locked,unverified", [
+    ("keyv", "keyv@6.0.0", "4.5.4", True),
+    ("keyv", 'keyv@^4, "keyv@=v6.0.0"', "4.5.4", True),
+    ("keyv", "keyv@^4, keyv@4.5.4", "4.5.4", False),
+    ("keyv", "keyv@6.0.0-beta.2", "6.0.0-beta.1", True),
+    ("keyv", "keyv@v4.5.4+one", "4.5.4+two", False),
+    ("keyv", "keyv@^6.0.0", "4.5.4", False),  # ranges are outside this check
+    ("@scope/keyv", '"@scope/keyv@v6.0.0"', "4.5.4", True),
+    ("@scope/keyv", '"local@npm:@scope/keyv@6.0.0"', "4.5.4", True),
+    ("@scope/keyv", '"local@npm:@scope/keyv@=4.5.4"', "4.5.4", False),
+])
+def test_yarn_classic_exact_selector_agrees_with_release(tmp_path, name, header, locked, unverified):
+    base = name.rsplit("/", 1)[-1]
+    repo = _write_repo(tmp_path, "yarn.lock", (
+        f'{header}:\n  version "{locked}"\n'
+        f'  resolved "https://registry.yarnpkg.com/{name}/-/{base}-{locked}.tgz"\n'
+    ))
+    policy = _policy(tmp_path / "ioc.txt", f"VERSION: npm | {name} | 6.0.0")
+    assert [hit.version_unverified for hit in _scan_hits(repo, policy)] == ([True] if unverified else [])
+
+
+def test_yarn_classic_stale_record_preserves_independent_match(tmp_path):
+    repo = _write_repo(tmp_path, "yarn.lock", (
+        f'keyv@7.0.0:\n  version "6.0.0"\n  resolved "{_KEYV_600}"\n'
+    ))
+    policy = _keyv_policy(tmp_path)
+    assert _scan_hits(repo, policy)[0].version_unverified
+    with (repo / "yarn.lock").open("a") as lock:
+        lock.write(f'keyv@6.0.0:\n  version "6.0.0"\n  resolved "{_KEYV_600}"\n')
+    hits = _scan_hits(repo, policy)
+    assert [(hit.versions, hit.verification) for hit in hits] == [(("6.0.0",), "ioc-list-version-match")]
 
 
 @pytest.mark.parametrize("generation", ["4", "5", "6", "7", "8", "9", "10"])
@@ -2775,6 +2827,60 @@ def test_osv_exact_malicious_advisory_adds_version_hit_and_is_cached(
     assert {hit.verification for hit in hits} == {"osv-malicious-version-match"}
     assert {hit.versions for hit in hits} == {("5.0.0",)}
     assert calls == [("keyv", "5.0.0", "npm")]
+
+
+@pytest.mark.parametrize(("name", "version", "advisory", "modified"), [
+    ("@antv/li-sam-assets", "0.1.4", "MAL-2026-4064", "2026-05-20T19:16:39.262663843Z"),
+    ("@asyncapi/studio", "0.20.1", "MAL-2025-190863", "2025-11-26T00:08:02.120184Z"),
+    ("@asyncapi/studio", "0.20.2", "MAL-2025-190863", "2025-11-26T00:08:02.120184Z"),
+    ("@ensdomains/buffer", "0.1.1", "MAL-2025-190866", "2025-11-26T00:08:10.790441Z"),
+    ("hyperterm-hipster", "1.0.3", "MAL-2025-190967", "2025-11-26T00:09:39.191208Z"),
+    ("weavedb-base", "0.45.2", "MAL-2026-4715", "2026-07-08T19:46:49.267166126Z"),
+    ("weavedb-base", "0.45.4", "MAL-2026-4715", "2026-07-08T19:46:49.267166126Z"),
+])
+def test_online_scans_check_independent_advisories_on_disputed_releases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    name: str, version: str, advisory: str, modified: str,
+) -> None:
+    leaf = name.rsplit("/", 1)[-1]
+    repo = _write_repo(tmp_path, "package-lock.json", _package_lock({
+        f"node_modules/{name}": {
+            "version": version,
+            "resolved": f"https://registry.npmjs.org/{name}/-/{leaf}-{version}.tgz",
+        },
+    }))
+    policy = _policy(tmp_path / "ioc.txt", f"VERSION: npm | {name} | 9.9.9")
+    records = [{"id": advisory, "modified": modified}]
+
+    def query(package: str, release: str, *, ecosystem: str) -> ioc_scan.OsvApiClassification:
+        assert (package, release, ecosystem) == (name, version, "npm")
+        return ioc_scan.OsvApiClassification(status="success", vulns=records)
+
+    monkeypatch.setattr(ioc_scan, "query_osv_api", query)
+    assert _scan_hits(repo, policy, use_osv=True) == []
+    records.append({"id": "MAL-2099-42"})
+    assert [hit.verification for hit in _scan_hits(repo, policy, use_osv=True)] == [
+        "osv-malicious-version-match"
+    ]
+    policy = _policy(tmp_path / "ioc.txt", f"VERSION: npm | {name} | {version}")
+    records.pop()
+    assert [hit.verification for hit in _scan_hits(repo, policy, use_osv=True)] == [
+        "ioc-list-version-match"
+    ]
+
+
+def test_disputed_osv_revision_requires_the_reviewed_coordinates() -> None:
+    record = {"id": "MAL-2026-4715", "modified": "2026-07-08T19:46:49.267166126Z"}
+    coordinates = {"ecosystem": "npm", "package": "weavedb-base", "version": "0.45.4"}
+    for field, value in [("ecosystem", "PyPI"), ("package", "other"), ("version", "0.45.3")]:
+        assert ioc_scan._has_malicious_osv_family([record], **{**coordinates, field: value})
+    for changed in [
+        {"id": record["id"]},
+        {**record, "modified": "2026-07-09T00:00:00Z"},
+        {**record, "modified": []},
+        {**record, "id": "GHSA-distinct", "aliases": [record["id"]]},
+    ]:
+        assert ioc_scan._has_malicious_osv_family([changed], **coordinates)
 
 
 def test_osv_mal_alias_is_a_malicious_package_advisory() -> None:
@@ -5805,13 +5911,20 @@ _FAMILY_CORPUS = [
     ("", "dev-requirements.txt", True),
     ("", "constraints.txt", True),
     ("", "constraints-3.12.txt", True),
+    ("", "REQUIREMENTS-DEV.IN", True),
     ("requirements", "base.txt", True),
     ("", "notes.txt", False),
-    ("", "Requirements.txt", False),
-    ("", "requirements.in", False),
+    ("", "Requirements.txt", True),
+    ("", "requirements.in", True),
+    ("", "CONSTRAINTS-prod.IN", True),
+    ("", "ci-ReQuIrEmEnTs.In", True),
     ("", "requirements.txt.bak", False),
     ("envs", "dev.txt", False),
-    ("requirements", "base.in", False),
+    ("requirements", "base.in", True),
+    ("tools/REQUIREMENTS/dev", "linux.IN", True),
+    ("tools/Requirements/docs", "notes.TXT", True),
+    ("tools/requirements-helper/release", "ci.in", False),
+    ("src", "Makefile.in", False),
 ]
 
 
@@ -5823,10 +5936,10 @@ def test_requirements_family_predicate_mirrors_sanitizer() -> None:
         == sanitize_repo._REQUIREMENTS_NAME_RE.pattern
     )
     for parent, name, expected in _FAMILY_CORPUS:
-        assert ioc_scan._is_requirements_name(parent, name) is expected, name
-        assert sanitize_repo._is_requirements_file(
-            Path("/repo") / parent if parent else Path("/repo/sub"), name
-        ) is expected, name
+        root = Path("/parent/requirements/Repo")
+        directory = root / parent
+        assert (ioc_scan._lockfile_kind(directory / name, root) == "requirements.txt") is expected
+        assert sanitize_repo._is_requirements_file(directory, name, root) is expected
 
 
 @pytest.mark.parametrize(
@@ -5840,12 +5953,20 @@ def test_requirements_family_members_are_scanned(
 
 
 @pytest.mark.parametrize(
-    "name", ["notes.txt", "Requirements.txt", "requirements.in", "envs/dev.txt"]
+    "name", ["notes.txt", "Makefile.in", "envs/dev.txt", "requirements-docs/memo.in"]
 )
 def test_non_family_files_are_not_scanned(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
     assert _req_main(tmp_path, monkeypatch, {name: "evilpkg==1.0\n"}) == 0
+
+
+def test_nested_requirements_prose_without_ioc_is_clean(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _req_main(tmp_path, monkeypatch, {
+        "REQUIREMENTS/docs/notes.txt": "Keep development requirements here.\n",
+    }) == 0
 
 
 def test_scan_root_named_requirements_does_not_scan_its_own_txt_files(
@@ -5854,6 +5975,8 @@ def test_scan_root_named_requirements_does_not_scan_its_own_txt_files(
     repo = tmp_path / "requirements"
     (repo / "requirements").mkdir(parents=True)
     (repo / "LICENSE.txt").write_text("evilpkg\n", encoding="utf-8")
+    (repo / "docs").mkdir()
+    (repo / "docs" / "notes.in").write_text("evilpkg\n", encoding="utf-8")
     policy = _policy(tmp_path / "ioc.txt", *_REQ_POLICY)
     assert _run_main(monkeypatch, repo, policy, "--offline") == 0
     (repo / "requirements" / "base.txt").write_text("evilpkg\n", encoding="utf-8")

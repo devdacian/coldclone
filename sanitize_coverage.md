@@ -21,9 +21,9 @@ wins.**
   and any filename containing a control / bidi / zero-width codepoint, make the
   script **refuse to run** (exit 2) and refuse the `--check` gate (exit 1). See
   "Symlink exfiltration" and "Filename structural defenses" below.
-- **Filename WARN (non-gating).** Printable non-ASCII filenames and macOS
-  case-collisions are flagged in the manifest but do not move anything or fail the
-  gate.
+- **Filename WARN (non-gating).** The sanitizer records printable non-ASCII
+  filenames and visible case or normalization collisions in the manifest.
+  Earlier in the pipeline, fetch refuses collisions in the committed Git tree.
 - **Content WARN (fail-open, non-gating).** Left-live declarative files
   (`foundry.toml`, `Anchor.toml`, …) are parsed for high-signal danger keys and
   flagged in the manifest. A parse error is itself a WARN — it never changes the
@@ -202,10 +202,9 @@ symlinks) checks every path component, in two tiers:
 - **WARN (non-gating):** any *other* non-ASCII codepoint (printable, e.g. CJK /
   emoji) — flagged with its Unicode name. A blanket non-ASCII flag (not a brittle
   homoglyph mapping table) catches confusables/homoglyphs in one predicate. And
-  macOS **case-collisions** — two entries in a directory whose casefolded names are
-  equal — best-effort: on a case-insensitive host volume (the macOS default this
-  runs on) the collision already collapsed at clone time and is undetectable, so
-  this fires on a case-sensitive volume / Linux host.
+  **case and normalization collisions** are visible to the sanitizer only while
+  both names exist on disk. Coldclone fetch checks the committed Git names and
+  can therefore refuse aliases even when the checkout volume collapses them.
 
 The split is load-bearing for `--check`: **fail-closed conditions gate the push
 freshness check; WARN conditions never do** (a tree with a CJK filename must still
@@ -243,7 +242,7 @@ value).
 | `Cargo.toml` | `[package] build = "<name>"` where `<name> ≠ build.rs` (a **custom build script that evades the `build.rs` basename quarantine**); dependency `path` escaping the cloned repo root (`..` component / absolute / Windows-drive / UNC) across `[dependencies]`/`[dev-dependencies]`/`[build-dependencies]` **and target-specific `[target.<triple>.*]` tables**; `[patch]` (2-level) / `[replace]` (1-level) supply-chain overrides + their `git`/`registry` stager URLs (override keys may be URLs → shown defanged). One shared `WARN_CARGO_DEP_CAP` counter bounds all dep + override traversal. |
 | `go.mod` / `go.work` | line-scanned (single-line + `replace ( … )` block, `//`-comments stripped). Two-tier: ONE summary line if any `replace` directive exists (dependency-source override), plus a **louder** per-entry WARN when the `=>` RHS is a filesystem path escaping the repo root (`..`/absolute/Windows-drive/UNC). `require`-side ignored (normal declarations). Capped `WARN_GO_REPLACE_CAP`/`WARN_LINE_CAP`. |
 | `composer.json` | `scripts` lifecycle events (`pre-`/`post-install-cmd`, `post-autoload-dump`, …) — REUSES the package.json **loud** corpus (incl. `php -r`; `php -d` is NOT flagged) + stager URLs, same display contract (name event + signal, never echo body). Values may be a **string or an array of strings** (both scanned). **LIMIT (conscious):** PHP callable / `@php` / `Vendor\Class::method` scripts run in-process (no shell) and are NOT matched — the isolation boundary is the defense (cf. the pom.xml plugin allow-list admission). |
-| requirements family (`requirements*.txt`, `*-requirements.txt`, `constraints*.txt`, `requirements/*.txt` — a name PREDICATE, since the split layout is the norm) | logical-line scan (joins `\`-continuations, strips `#`-comments). Flags: `--index-url`/`--extra-index-url`/`--find-links`/`-i` index redirects (dependency-confusion); `git+`/`hg+`/`svn+`/`bzr+` VCS installs; direct `https?://…(.tar.gz/.tgz/.whl/.zip/.tar.bz2)` and PEP 508 `pkg @ URL` archive installs; `-e`/`--editable` VCS/URL (defanged) or root-escaping path (raw); `-r`/`-c` includes (WARN, not followed by the sanitizer; the IoC scan follows them). Flag tokens anchored to line-start/whitespace so a path containing `-i`/`-e` is not a FP. URL tokens defanged; `.in` pip-tools / Pipfile deferred. |
+| requirements family (case-insensitive `requirements*`, `*-requirements`, `constraints*` with `.txt` or `.in`, plus `.txt` and `.in` anywhere below an in-tree `requirements/`) | logical-line scan (joins `\`-continuations, strips `#`-comments). Flags: `--index-url`/`--extra-index-url`/`--find-links`/`-i` index redirects (dependency-confusion); `git+`/`hg+`/`svn+`/`bzr+` VCS installs; direct `https?://…(.tar.gz/.tgz/.whl/.zip/.tar.bz2)` and PEP 508 `pkg @ URL` archive installs; `-e`/`--editable` VCS/URL (defanged) or root-escaping path (raw); `-r`/`-c` includes (WARN, not followed by the sanitizer; the IoC scan follows them). Flag tokens anchored to line-start/whitespace so a path containing `-i`/`-e` is not a FP. URL tokens defanged; `Pipfile` deferred. |
 
 ---
 
@@ -265,7 +264,7 @@ blind the auditor to scope (or break a workflow step).
 | `package.json` scripts | npm metadata/scope | `npm install` (`postinstall`, …) | loud `scripts` danger patterns (fetch-pipe-to-shell, decode-run, inline-eval, named-secret exfil, home/`/etc` writes) + stager URLs (defanged) |
 | `go.mod` / `go.work` | Go module/workspace scope | `go build`/`go mod` | `replace` directives (summary) + loud per-entry on a repo-root-escaping `=>` path |
 | `composer.json` scripts | PHP/Composer scope | `composer install`/`update` | loud `scripts` danger patterns (shared corpus + `php -r`) + stager URLs; PHP-callable scripts not matched (FN) |
-| requirements / constraints (`requirements*.txt`, `constraints*.txt`, `requirements/*.txt`) | Python pip scope | `pip install -r` | index/find-links redirects, VCS/`git+` installs, direct-archive URLs, editable VCS/URL or escaping-path, `-r`/`-c` includes |
+| requirements / constraints (.txt and .in family above) | Python pip scope | `pip install -r` | index/find-links redirects, VCS/`git+` installs, direct-archive URLs, editable VCS/URL or escaping-path, `-r`/`-c` includes |
 | `Makefile`/`justfile`/`Taskfile.yml` | build recipes | when you run them | — (high-FP recipe scan deferred) |
 | `.git/` | verify commit hash (`git rev-parse HEAD`) | — (fresh clone fetches no remote hooks) | — |
 

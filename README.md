@@ -23,6 +23,12 @@ virtual machine, container, or sandbox), not a replacement for one.
   neutralized, dangerous transports blocked, pinned + path-validated submodules)
   then the `scan` + `sanitize` steps.
 
+`fetch` and `prep` check the committed paths of the selected revision and each
+fetched submodule before accepting the checkout. If two names become identical
+after Unicode normalization and full case folding (e.g. `DEPS` and `deps`, or
+`straße` and `strasse`), they report both paths and stop with exit `2`.
+This portability check also applies on case-sensitive hosts.
+
 Plain entries in `ioc-list.txt` are package-wide triggers for identities whose
 entire release family is malicious, such as typosquats. Adding
 `VERSION: <ecosystem> | <package> | <exact-version>` (ecosystem `npm`,
@@ -80,6 +86,9 @@ instead of clearing it. Any hit kept because its locked release could not be
 established (an untrusted or out-of-subset parse, a foreign tarball, or the
 extraction budget) is still a refusal, and its report names the listed releases under `VERSION UNVERIFIED`.
 A separately verified record for a listed release still identifies that release.
+In Yarn Classic, an exact selector such as `keyv@6.0.0` paired with a
+`4.5.4` record is unverified. The check includes grouped selectors and npm
+aliases. For ranges and tags, the scanner uses the recorded release and tarball.
 
 Python dependency checks use PEP 503 name normalization and PEP 440 equality
 (`1.82.7.0` is `1.82.7`; local `+tag` versions are untrusted):
@@ -94,10 +103,13 @@ Python dependency checks use PEP 503 name normalization and PEP 440 equality
 - **`Pipfile.lock`** checks exact pins across dependency categories against the lockfile’s named index sources.
 - **`pylock.toml`** (including `pylock.<name>.toml`) and **`pdm.lock`** check package records and their wheel or sdist identities.
 - **`pyproject.toml`** checks project, optional, build and dependency-group declarations, including supported tool-specific dependency and source settings.
-- **pip requirements files** (`requirements*.txt`, `*-requirements.txt`,
-  `constraints*.txt`, and `*.txt` directly in a `requirements/` directory — the
-  same family the sanitizer recognizes — plus any in-tree file reached by an
-  include), read like pip (its line splitting, `\` continuation and comment rules): only `name[extras] == V` (optional environment marker and
+- **pip requirements files** (case-insensitive `requirements*`, `*-requirements`, and
+  `constraints*` basenames with a `.txt` or `.in` extension, plus any `.txt` or
+  `.in` below an in-tree `requirements/` directory). This directory convention
+  also scans prose files stored there, so a listed package in a README can trigger a refusal.
+  The sanitizer recognizes the same family. The scanner applies pip’s line splitting,
+  `\` continuation and comment rules to these files and their in-tree includes.
+  Only `name[extras] == V` (optional environment marker and
   `--hash` options) pins a release. A range clears when every listed release is provably excluded. A bare name, unsupported constraint, URL,
   editable/VCS line (whose repository name counts, past URL credentials or a port),
   or `${VAR}` naming the package keeps the hit; a bare wheel or
@@ -130,8 +142,8 @@ value or as a later word (`--extra-index-url https://${TOKEN}@host/simple`,
 `--pre ${X}`) is not modeled: its value comes from the install environment. An
 include naming a directory is a non-gating `NOTE`. Clearing is per file: a bare
 `litellm` still halts even when an included constraints file pins a clean
-version. On a case-insensitive checkout (macOS), two committed paths that differ
-only in case collapse into one, which no scan of the checked-out tree can see.
+version. Standalone `scan` and `sanitize` inspect the supplied files. Only a
+coldclone fetch can detect a committed path that disappeared during checkout.
 
 RubyGems exact extraction (`RubyGems`) reads Bundler lockfiles in Bundler's released
 grammar (through 4.1): `Gemfile.lock`, `gems.locked` (for a `gems.rb`), the
@@ -207,7 +219,9 @@ files (`.npmrc`, `.yarnrc.yml`, `bunfig.toml`) and `github:`-style shorthands
 are outside this note. By default,
 version-scoped disjoint matches also receive an
 opportunistic exact-version OSV API lookup; only a malicious-code advisory adds
-a hit. A clean response or unavailable OSV leaves the local exact-denylist
+a hit. For a documented false positive, coldclone discounts only the reviewed
+advisory ID and revision for that exact package release. A revised or separate
+malicious-code advisory can still halt the scan. A clean response or unavailable OSV leaves the local exact-denylist
 decision unchanged. Use `--offline` to disable network lookups. Policy syntax
 errors still fail the IoC gate closed. To keep hostile input from amplifying host
 work, lockfiles over 8 MiB fail closed, aggregate lockfile input is capped at
@@ -386,6 +400,25 @@ coldclone's own scheme:
 A stale list (no valid `LAST_REFRESHED` header, or older than 7 days) is a
 non-gating warning: the wrapper passes it through as `0`, so refresh `ioc-list.txt`
 when you see it rather than trusting a quiet clean.
+
+For a Socket/OSV policy refresh, run the offline maintainer preflight on the
+candidate list before publishing it.
+
+```sh
+python3 check_ioc_refresh.py evidence/ harvest/out-a1-adjudicate.json ioc-list.txt
+```
+
+The evidence directory holds the uncovered Socket rows (`socket-uncovered.tsv`),
+their registry screens (`screen.jsonl`), and the OSV release supplement
+(`osv-missing.json`). Give each adjudicated identity one decision with its
+evidence URL. A `version-records` decision lists the selected `versions` and
+records each withheld release in an `excluded` object, for example
+`{"2.0.0": "The published files match the clean 1.9.0 release."}`.
+Use the final decisions and candidate policy from the same refresh. The
+preflight prints held identities as tab-separated rows and rejects a listed
+release under an explicit hold or a plain entry with a screened live namesake.
+Inconsistent evidence exits nonzero.
+Review the policy diff to preserve earlier entries and their provenance.
 
 `./coldclone.sh ioc <dir>` is a back-compat alias for `scan`.
 
