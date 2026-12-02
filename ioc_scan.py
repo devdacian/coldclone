@@ -214,8 +214,15 @@ _LOCKFILE_SIZE_LIMIT = 8 * 1024 * 1024
 _LOCKFILE_TOTAL_SIZE_LIMIT = 64 * 1024 * 1024
 _LOCKFILE_COUNT_LIMIT = 1024
 _DISCOVERY_ENTRY_LIMIT = 100_000
-_VERSION_EXTRACTION_LIMIT_PER_LOCKFILE = 16
-_YARN_BERRY_METADATA_VERSIONS = frozenset({"6", "7", "8", "9", "10"})
+# Distinct version-scoped names re-parsed per lockfile; past the cap a name is
+# refused as unverified. The list version-scopes common npm packages (chalk,
+# debug, ansi-* ...): 29 per lockfile was the observed maximum across 1,593
+# local lockfiles (2026-12-02), so 64 leaves room for list growth while still
+# bounding attacker-forced reparsing (64 x the 64 MiB aggregate input cap).
+_VERSION_EXTRACTION_LIMIT_PER_LOCKFILE = 64
+# 4 (Yarn 2.x) and 5 (Yarn 3.0-3.1) write the same `version` / `resolution`
+# fields as 6; Yarn reads all three through the same pre-v4 path.
+_YARN_BERRY_METADATA_VERSIONS = frozenset({"4", "5", "6", "7", "8", "9", "10"})
 _OSV_MARKER_NODE_LIMIT = 100_000
 _JSON_LOCKFILES = frozenset({
     "package-lock.json", "Pipfile.lock", "composer.lock",
@@ -1105,7 +1112,9 @@ def _extract_yarn_classic_version_info(
             len(line) - len(line.lstrip(" ")) for line in populated
         )
         prefix = re.escape(" " * direct_indent)
-        version_re = re.compile(prefix + r'version\s+"([^"]+)"\s*$')
+        # Yarn's tokenizer reads `"version"` as the key `version` (hand-edited
+        # or converter-written lockfiles may quote every key).
+        version_re = re.compile(prefix + r'(?:version|"version")\s+"([^"]+)"\s*$')
         version_values = [
             match.group(1) for line in body if (match := version_re.fullmatch(line))
         ]
@@ -1733,6 +1742,32 @@ def _extract_pnpm_lock_version_info(
     )
 
 
+def _pnpm_v6_dep_path_to_v5(path: str) -> str:
+    """pnpm 8's `convertLockfileV6DepPathToV5DepPath` (lockfile-file, v8.15)."""
+    if "@" not in path[2:] or path.startswith("file:"):
+        return path
+    index = path.find("@", path.find("/@") + 2)
+    if index < 0:
+        return path
+    if "(" in path:
+        peers_at = -1  # dependency-path indexOfPeersSuffix, verbatim
+        if path.endswith(")"):
+            inside = True
+            for i in range(len(path) - 2, -1, -1):
+                if path[i] == "(":
+                    inside = False
+                elif path[i] == ")":
+                    if inside:
+                        break
+                    inside = True
+                elif not inside:
+                    peers_at = i + 1
+                    break
+        if index > peers_at:
+            return path
+    return f"{path[:index]}/{path[index + 1:]}"
+
+
 def _extract_pnpm_document_version_info(
     lines: list[str], package: str
 ) -> LockfilePackageVersions:
@@ -1746,7 +1781,10 @@ def _extract_pnpm_document_version_info(
     if len(generations) != 1:
         return LockfilePackageVersions(mixed_or_untrusted=True)
     generation = _strip_balanced_yaml_scalar(nodes[generations[0]].value)
-    if generation not in {"5.4", "6.0", "9.0"}:
+    # 5.1 (pnpm 4-5.0), 5.2 (pnpm 5.x) and 5.3 (pnpm 6) use the same
+    # `/name/version` package keys as 5.4 (pnpm 7); 5.1/5.2 write `resolution`
+    # as a block mapping, which `_pnpm_resolution` reads like the flow form.
+    if generation not in {"5.1", "5.2", "5.3", "5.4", "6.0", "9.0"}:
         return LockfilePackageVersions(mixed_or_untrusted=True)
 
     versions: set[str] = set()
@@ -1761,13 +1799,29 @@ def _extract_pnpm_document_version_info(
     snapshot_key_re = re.compile(
         r"^" + escaped + r"@([^:(\"']+)(?:\(.*\))?$"
     )
+    # 5.x/6.0 prefix the path with the registry host when a package came from
+    # a registry other than the configured one (`registry.npmmirror.com/x/1.0.0`);
+    # pnpm fetches it as that name@version from that host.
+    # pnpm's dependency-path parse() (5.x/6.0) takes any first segment of a
+    # path that does not start with `/` as the host, `@...` included; 9.0 keys
+    # are `name@version`, where a leading `@...` segment is a scope.
+    host_segment = r"[^/@][^/]*" if generation == "9.0" else r"[^/]+"
+    host = r"(?:" + host_segment + r")?"
     v6_package_key_re = re.compile(
-        r"^/" + escaped + r"@([^:(\"']+)(?:\(.*\))?$"
+        r"^" + host + r"/" + escaped + r"@([^:(\"']+)(?:\(.*\))?$"
     )
+    # 5.x: the version is the next segment cut at its first `_` (resolved
+    # peers, e.g. `/debug/4.3.4_supports-color@8.1.1`, or a hash when long);
+    # parse() ignores anything after it.
     legacy_package_key_re = re.compile(
-        r"^/" + escaped + r"/([^:(\"']+)(?:\(.*\))?$"
+        r"^" + host + r"/" + escaped + r"/([^/_]+)(?:[_/].*)?$"
     )
+    # A host-prefixed path naming the package, readable or not.
+    hosted_key_re = re.compile(r"^" + host_segment + r"/" + escaped + r"[/@]")
     allowed_package_key_re = {
+        "5.1": legacy_package_key_re,
+        "5.2": legacy_package_key_re,
+        "5.3": legacy_package_key_re,
         "5.4": legacy_package_key_re,
         "6.0": v6_package_key_re,
         "9.0": modern_package_key_re,
@@ -1805,13 +1859,15 @@ def _extract_pnpm_document_version_info(
     for idx, node in enumerate(nodes):
         if idx in override_nodes:
             continue
-        match = modern_package_key_re.fullmatch(
-            node.key
-        ) or legacy_package_key_re.fullmatch(
-            node.key
+        match = (
+            modern_package_key_re.fullmatch(node.key)
+            or v6_package_key_re.fullmatch(node.key)
+            or legacy_package_key_re.fullmatch(node.key)
         )
         if match is None:
             continue
+        if hosted_key_re.match(node.key) and idx not in direct_package_nodes:
+            continue  # e.g. a workspace path `examples/debug/basic` under importers
         if idx in direct_snapshot_nodes:
             snapshot_match = snapshot_key_re.fullmatch(node.key)
             if snapshot_match is None:
@@ -1850,20 +1906,41 @@ def _extract_pnpm_document_version_info(
         own_match = (
             allowed_package_key_re if is_package_node else snapshot_key_re
         ).fullmatch(key)
+        if key != nodes[idx].key and (
+            own_match is not None or hosted_key_re.match(key)
+        ):
+            # A rejoined `host:port/name/...` record of the package: the version
+            # scan above saw only `host`. pnpm writes a port as `host+port`.
+            untrusted = True
+            continue
+        # pnpm 8 reads a 6.0 key through its v5 form (first `@` after the
+        # name position -> `/`), e.g. `host@debug/4.4.2` -> `host/debug/4.4.2`.
+        v5_key = _pnpm_v6_dep_path_to_v5(key) if generation == "6.0" else key
+        # The package from a tarball/git/file source, or a registry path this
+        # generation cannot read: no version to compare.
+        unreadable_own = own_match is None and (
+            key.startswith(own_key_prefixes)
+            or (
+                is_package_node
+                and (
+                    hosted_key_re.match(key) is not None
+                    or legacy_package_key_re.fullmatch(v5_key) is not None
+                    or hosted_key_re.match(v5_key) is not None
+                )
+            )
+        )
         if inline not in ("", "{}"):
             # An inline mapping (`key: {resolution: ...}`) hides its fields
             # from the line index; pnpm writes records in block style.
             if (
                 own_match is not None
-                or key.startswith(own_key_prefixes)
+                or unreadable_own
                 or _mentions_package(inline, package)
             ):
                 untrusted = True
             continue
         if own_match is None:
-            if key.startswith(own_key_prefixes):
-                # The package from a tarball/git/file source: no registry
-                # version to compare with the denylist.
+            if unreadable_own:
                 untrusted = True
                 continue
             # pnpm merges a snapshot over its package record, so a snapshot's
@@ -1888,9 +1965,15 @@ def _extract_pnpm_document_version_info(
             continue
         _, fields = _pnpm_resolution(index, idx)
         version = own_match.group(1)
-        if fields is None or not set(fields) <= {"integrity", "tarball"} or (
+        # `registry` only says where pnpm builds the name@version URL from.
+        if fields is None or not set(fields) <= {
+            "integrity", "tarball", "registry"
+        } or (
             "tarball" in fields
             and not _tarball_url_matches(fields["tarball"], package, version)
+        ) or (
+            "registry" in fields
+            and not _pnpm_registry_is_plain(fields["registry"])
         ):
             # pnpm fetches `resolution.tarball` verbatim (the attacker also
             # writes `integrity`), so it must be exactly this release's tarball.
@@ -1941,6 +2024,16 @@ def _extract_pnpm_document_version_info(
                     untrusted = True
                 elif node.value:
                     specifier = _strip_balanced_yaml_scalar(node.value)
+                    # 5.x writes a host-prefixed path for such a dependency.
+                    host_path = (
+                        legacy_package_key_re.fullmatch(specifier)
+                        if specifier and not specifier.startswith("/")
+                        else None
+                    )
+                    if host_path is not None:
+                        specifier = host_path.group(1)
+                    elif specifier and allowed_package_key_re is legacy_package_key_re:
+                        specifier = specifier.split("_", 1)[0]  # 5.x peer suffix
                     if not (
                         specifier is not None
                         and _is_exact_registry_version(specifier)
@@ -1955,6 +2048,15 @@ def _extract_pnpm_document_version_info(
                         if len(version_fields) == 1
                         else None
                     )
+                    # 6.0 writes a host-prefixed path for a dependency that
+                    # came from another registry (a mirror).
+                    host_version = (
+                        v6_package_key_re.fullmatch(version)
+                        if version and not version.startswith("/")
+                        else None
+                    )
+                    if host_version is not None:
+                        version = host_version.group(1)
                     if version is not None and version.endswith(")") and "(" in version:
                         # A peer-resolution suffix (`1.7.7(debug@4.3.7)`), as
                         # the package and snapshot keys carry.
@@ -2241,31 +2343,79 @@ def _load_jsonc(text: str) -> tuple[object, bool]:
     return data, duplicate_key
 
 
-def _tarball_url_matches(url: str, name: str, version: str) -> bool:
-    """True only for a plain registry tarball URL of exactly name@version.
-
-    Bun downloads a recorded tarball URL verbatim, so a URL that disagrees with
-    the parsed identity (or hides a different file behind a query, fragment,
-    credentials, encoding, or dot segments) cannot vouch for that version.
-    """
+def _plain_http_url_path(url: str) -> str | None:
+    """The path of a plain http(s) URL; None if a query, fragment, credentials,
+    encoding, backslash, control character or dot segment could make a fetcher
+    read it differently."""
     if "?" in url or "#" in url or "%" in url or "\\" in url:
-        return False
+        return None
     if any(char <= " " or char == "\x7f" for char in url):
-        return False  # URL parsers drop or trim these: not a plain URL
+        return None  # URL parsers drop or trim these: not a plain URL
     try:
         parts = urllib.parse.urlsplit(url)
     except ValueError:
-        return False
+        return None
     if (
         parts.scheme not in ("http", "https")
         or not parts.netloc
         or "@" in parts.netloc
     ):
-        return False
+        return None
     if any(segment in (".", "..") for segment in parts.path.split("/")):
+        return None
+    return parts.path
+
+
+def _pnpm_registry_is_plain(url: str) -> bool:
+    """pnpm builds `registry + name/-/name-version.tgz` by string concatenation
+    when a record has no `tarball`, so only a plain base ending in `/` keeps
+    the fetched release the one the key names."""
+    return url.endswith("/") and _plain_http_url_path(url) is not None
+
+
+def _cnpm_query_names_release(query: str, name: str, version: str) -> bool:
+    """cnpm/Taobao-era lockfiles record `?cache=0&sync_timestamp=<n>&other_urls=<url>`;
+    accept that query only, with every `other_urls` the same release's tarball."""
+    if "#" in query:
+        return False
+    try:
+        fields = urllib.parse.parse_qs(
+            query, keep_blank_values=True, strict_parsing=True
+        )
+    except ValueError:
+        return False
+    if not set(fields) <= {"cache", "sync_timestamp", "other_urls"}:
+        return False
+    if any(
+        not value.isdigit()
+        for key in ("cache", "sync_timestamp")
+        for value in fields.get(key, ())
+    ):
+        return False
+    return all(
+        "?" not in other and _tarball_url_matches(other, name, version)
+        for other in fields.get("other_urls", ())
+    )
+
+
+def _tarball_url_matches(url: str, name: str, version: str) -> bool:
+    """True only for a plain registry tarball URL of exactly name@version.
+
+    Bun downloads a recorded tarball URL verbatim, so a URL that disagrees with
+    the parsed identity (or hides a different file behind a fragment,
+    credentials, encoding, or dot segments) cannot vouch for that version.
+    """
+    base, has_query, query = url.partition("?")
+    if has_query and not _cnpm_query_names_release(query, name, version):
+        return False
+    path = _plain_http_url_path(base)
+    if path is None:
         return False
     basename = name.rsplit("/", 1)[-1]
-    return parts.path.endswith(f"/{name}/-/{basename}-{version}.tgz")
+    # cnpm/npmmirror also serve `/<name>/download/<name>-<version>.tgz`.
+    return path.endswith(
+        (f"/{name}/-/{basename}-{version}.tgz", f"/{name}/download/{name}-{version}.tgz")
+    )
 
 
 _URL_IGNORED_CHARS_RE = re.compile("[\t\n\r]")

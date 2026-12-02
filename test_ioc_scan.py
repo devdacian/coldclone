@@ -259,11 +259,21 @@ def test_canonical_policy_has_pinned_version_and_complete_set_shape() -> None:
         ("crates.io", "toxid", "0.1.1"),
         ("PyPI", "skillspector", "2.3.10"),
         ("npm", "ext-dom", "1.0.0"),
+        # 2026-12-02 backfill of earlier compromises of legitimate packages.
+        ("npm", "chalk", "5.6.1"),
+        ("npm", "debug", "4.4.2"),
+        ("npm", "nx", "21.5.0"),
+        ("npm", "@ctrl/tinycolor", "4.1.1"),
+        ("npm", "posthog-node", "5.13.3"),
+        ("npm", "@solana/web3.js", "1.95.6"),
+        ("PyPI", "ultralytics", "8.3.41"),
     }
-    assert len(actual) == 3122
+    assert len(actual) == 7575
+    # GHSA withdrew this advisory as a false positive; a backfill must not re-add it.
+    assert ("npm", "react-hook-form", "7.73.0") not in actual
     assert expected_sentinels <= actual
-    assert len(iocs) == 11502
-    assert sum(bool(entry.version_evidence) for entry in iocs.values()) == 818
+    assert len(iocs) == 13514
+    assert sum(bool(entry.version_evidence) for entry in iocs.values()) == 2830
     assert iocs["litellm"].scope == frozenset({"PyPI"})
     assert iocs["tensorlake"].scope == frozenset({"npm"})
     assert iocs["axios"].scope == frozenset({"npm"})
@@ -272,6 +282,8 @@ def test_canonical_policy_has_pinned_version_and_complete_set_shape() -> None:
     assert iocs["fragment-api-py"].scope == frozenset({"PyPI"})
     # Compromised legitimate packages stay ecosystem-scoped exact records.
     assert iocs["vant"].scope == frozenset({"npm"})
+    assert iocs["chalk"].scope == frozenset({"npm"})
+    assert iocs["ultralytics"].scope == frozenset({"PyPI"})
     assert iocs["agent-framework"].scope == frozenset({"PyPI"})
     # npm app-use squat is scoped so the live PyPI app-use never matches.
     assert iocs["app-use"].scope == frozenset({"npm"})
@@ -708,7 +720,7 @@ def test_yarn_classic_and_structurally_valid_berry_locators_are_exact(
     assert berry_hit.versions == ("6.0.0",)
 
 
-@pytest.mark.parametrize("generation", ["6", "7", "8", "9", "10"])
+@pytest.mark.parametrize("generation", ["4", "5", "6", "7", "8", "9", "10"])
 def test_yarn_berry_trusted_disjoint_version_is_safe(
     tmp_path: Path, generation: str
 ) -> None:
@@ -799,7 +811,7 @@ def test_yarn_ambiguous_or_unsupported_shapes_fall_back(
     assert hits and all(hit.verification == "name-only" for hit in hits)
 
 
-@pytest.mark.parametrize("generation", ["6", "7", "8", "9", "10"])
+@pytest.mark.parametrize("generation", ["4", "5", "6", "7", "8", "9", "10"])
 def test_yarn_berry_numeric_metadata_generations_are_supported(
     tmp_path: Path, generation: str
 ) -> None:
@@ -1401,8 +1413,15 @@ def test_pnpm_duplicate_semantic_mapping_keys_fall_back(
 @pytest.mark.parametrize(
     "generation,package_key",
     [
+        ("5.1", "/keyv/6.0.0"),
+        ("5.2", "/keyv/6.0.0"),
+        ("5.3", "/keyv/6.0.0"),
         ("5.4", "/keyv/6.0.0"),
+        ("5.3", "registry.npmjs.org/keyv/6.0.0"),
+        ("5.4", "/keyv/6.0.0_supports-color@8.1.1"),
+        ("5.3", "registry.npmjs.org/keyv/6.0.0_@babel+core@7.13.14"),
         ("6.0", "/keyv@6.0.0"),
+        ("6.0", "registry.npmjs.org/keyv@6.0.0"),
         ("9.0", "keyv@6.0.0"),
         ("9.0", "/keyv@6.0.0"),
     ],
@@ -1429,6 +1448,8 @@ def test_pnpm_supported_generation_specific_layouts_are_trusted(
 @pytest.mark.parametrize(
     "generation,package_key",
     [
+        ("5.1", "/keyv@6.0.0"),
+        ("5.3", "/keyv@6.0.0"),
         ("5.4", "keyv@6.0.0"),
         ("5.4", "/keyv@6.0.0"),
         ("6.0", "/keyv/6.0.0"),
@@ -2129,6 +2150,22 @@ def test_exact_extraction_budget_fails_safe_as_name_hit(
     assert len(hits) == 1
     assert hits[0].verification == "name-only"
     assert hits[0].ioc in {"keyv", "flat-cache"}
+
+
+def test_lockfile_with_many_clean_listed_names_is_clean(tmp_path: Path) -> None:
+    # The canonical list version-scopes common packages (chalk, debug, ansi-*),
+    # so an ordinary lockfile holds ~30 of them, all at clean releases.
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    names = [f"pkg-{i}" for i in range(30)]
+    (repo / "package-lock.json").write_text(json.dumps({
+        "lockfileVersion": 3,
+        "packages": {f"node_modules/{n}": {"version": "1.0.0"} for n in names},
+    }), encoding="utf-8")
+    policy = _policy(
+        tmp_path / "ioc.txt", *(f"VERSION: npm | {n} | 2.0.0" for n in names)
+    )
+    assert _scan_hits(repo, policy) == []
 
 
 def test_repeated_plain_identity_is_one_bounded_hit_per_lockfile(tmp_path: Path) -> None:
@@ -3512,6 +3549,35 @@ def test_package_lock_resolved_must_be_the_recorded_release(
     assert [hit.ioc for hit in _scan_hits(repo, _keyv_policy(tmp_path))] == ["keyv"]
 
 
+_CNPM_KEYV = (
+    "https://registry.npm.taobao.org/keyv/download/keyv-{v}.tgz"
+    "?cache=0&sync_timestamp=1607566533140"
+    "&other_urls=https%3A%2F%2Fregistry.npmjs.org%2Fkeyv%2F-%2Fkeyv-{o}.tgz"
+)
+
+
+@pytest.mark.parametrize(("resolved", "hits"), [
+    # Real cnpm/Taobao-era `resolved` (many public yarn.lock / package-lock files).
+    (_CNPM_KEYV.format(v="4.5.4", o="4.5.4"), []),
+    # `other_urls` naming another release, or any other query, keeps the hit.
+    (_CNPM_KEYV.format(v="4.5.4", o="6.0.0"), ["keyv"]),
+    (_KEYV_454 + "?cache=0&next=1", ["keyv"]),
+])
+def test_cnpm_tarball_query_is_accepted_only_for_the_same_release(
+    tmp_path: Path, resolved: str, hits: list[str]
+) -> None:
+    for name, content in [
+        ("package-lock.json", _package_lock(
+            {"node_modules/keyv": {"version": "4.5.4", "resolved": resolved}}
+        )),
+        ("yarn.lock", f'keyv@^4.5.4:\n  version "4.5.4"\n  resolved "{resolved}#{"a" * 40}"\n'),
+    ]:
+        root = tmp_path / name
+        root.mkdir()
+        repo = _write_repo(root, name, content)
+        assert [hit.ioc for hit in _scan_hits(repo, _keyv_policy(root))] == hits, name
+
+
 def test_package_lock_v1_renamed_tarball_version_keeps_hit(tmp_path: Path) -> None:
     repo = _write_repo(tmp_path, "package-lock.json", json.dumps({
         "lockfileVersion": 1,
@@ -3595,6 +3661,255 @@ def test_yarn_classic_clean_release_with_sha1_fragment_clears(tmp_path: Path) ->
         f'  dependencies:\n    keyv "^4.5.4"\n',
     )
     assert _scan_hits(repo, _keyv_policy(tmp_path)) == []
+
+
+@pytest.mark.parametrize("generation", ["5.1", "5.4"])
+def test_pnpm_registry_host_key_without_tarball_is_exact(
+    tmp_path: Path, generation: str
+) -> None:
+    # pnpm fetches a host-prefixed path as name@version from that registry,
+    # building the URL itself when `tarball` is absent.
+    repo = _write_repo(
+        tmp_path,
+        "pnpm-lock.yaml",
+        f"lockfileVersion: {generation}\n"
+        "specifiers:\n  keyv: 6.0.0\n"
+        "dependencies:\n  keyv: registry.npmjs.org/keyv/6.0.0\n"
+        "packages:\n"
+        "  registry.npmjs.org/keyv/6.0.0:\n"
+        "    resolution:\n      integrity: sha512-test\n",
+    )
+    hits = _scan_hits(repo, _keyv_policy(tmp_path))
+    assert [(hit.ioc, hit.versions, hit.version_unverified) for hit in hits] == [
+        ("keyv", ("6.0.0",), False)
+    ]
+
+
+@pytest.mark.parametrize(("generation", "parent", "child"), [
+    ("5.4", "/foo/1.0.0", "registry.npmjs.org/keyv/6.0.0"),
+    ("'6.0'", "/foo@1.0.0", "registry.npmjs.org/keyv@6.0.0"),
+    # 5.x/6.0 parse() takes any first segment as the host, `@...` included.
+    ("5.3", "/foo/1.0.0", "'@mirror/keyv/6.0.0'"),
+    ("'6.0'", "/foo@1.0.0", "'@mirror/keyv@6.0.0'"),
+])
+def test_pnpm_registry_host_key_reached_only_transitively_is_exact(
+    tmp_path: Path, generation: str, parent: str, child: str
+) -> None:
+    # Cleared silently before host-prefixed keys were recognized.
+    repo = _write_repo(
+        tmp_path,
+        "pnpm-lock.yaml",
+        f"lockfileVersion: {generation}\n"
+        "packages:\n"
+        f"  {parent}:\n"
+        f"    dependencies:\n      keyv: {child}\n"
+        "    resolution: {integrity: sha512-parent}\n"
+        f"  {child}:\n"
+        "    resolution: {integrity: sha512-test}\n",
+    )
+    hits = _scan_hits(repo, _keyv_policy(tmp_path))
+    assert [(hit.ioc, hit.versions, hit.version_unverified) for hit in hits] == [
+        ("keyv", ("6.0.0",), False)
+    ]
+
+
+@pytest.mark.parametrize(("generation", "key", "verification"), [
+    # pnpm takes any first segment as the host and ignores what follows the
+    # `_`-cut version segment.
+    ("5.3", "my_mirror/keyv/6.0.0", "ioc-list-version-match"),
+    ("5.4", "registry.npmmirror.com/keyv/6.0.0_a/b", "ioc-list-version-match"),
+    ("'6.0'", "my_mirror/keyv@6.0.0", "ioc-list-version-match"),
+    # A host path naming the package that the generation cannot read.
+    ("'9.0'", "my_mirror/keyv/6.0.0", "version-unverified"),
+])
+def test_pnpm_any_host_prefix_naming_the_package_never_clears(
+    tmp_path: Path, generation: str, key: str, verification: str
+) -> None:
+    repo = _write_repo(
+        tmp_path,
+        "pnpm-lock.yaml",
+        f"lockfileVersion: {generation}\n"
+        "packages:\n"
+        f"  {key}:\n"
+        "    resolution: {integrity: sha512-test}\n",
+    )
+    hits = _scan_hits(repo, _keyv_policy(tmp_path))
+    assert len(hits) == 1
+    assert (
+        "version-unverified" if hits[0].version_unverified else hits[0].verification
+    ) == verification
+
+
+@pytest.mark.parametrize(("version", "hits"), [("4.5.4", []), ("6.0.0", ["keyv"])])
+def test_pnpm_v6_workspace_importer_mirror_version_is_exact(
+    tmp_path: Path, version: str, hits: list[str]
+) -> None:
+    # pnpm 8 workspaces resolved through a mirror write the importer version
+    # as a host-prefixed path (real: registry.npmmirror.com/x@9.0.0(eslint@8.48.0)).
+    path = f"registry.npmmirror.com/keyv@{version}"
+    repo = _write_repo(
+        tmp_path,
+        "pnpm-lock.yaml",
+        "lockfileVersion: '6.0'\n"
+        "importers:\n"
+        "  .:\n"
+        "    dependencies:\n"
+        "      keyv:\n"
+        f"        specifier: ^{version}\n"
+        f"        version: {path}(peer@1.0.0)\n"
+        "packages:\n"
+        f"  {path}(peer@1.0.0):\n"
+        "    resolution: {integrity: sha512-test, registry: https://registry.npmmirror.com/, "
+        f"tarball: https://registry.npmmirror.com/keyv/-/keyv-{version}.tgz}}\n",
+    )
+    found = _scan_hits(repo, _keyv_policy(tmp_path))
+    assert [hit.ioc for hit in found] == hits
+    assert not any(hit.version_unverified for hit in found)
+
+
+@pytest.mark.parametrize("record", [
+    "\n    resolution: {integrity: sha512-test}\n",
+    " {resolution: {}}\n",  # inline mapping
+])
+def test_pnpm_v6_key_read_through_pnpm_8_v5_conversion_never_clears(
+    tmp_path: Path, record: str
+) -> None:
+    # pnpm 8 turns `registry.npmjs.org@keyv/6.0.0` into
+    # `registry.npmjs.org/keyv/6.0.0` before parsing it.
+    key = "registry.npmjs.org@keyv/6.0.0"
+    repo = _write_repo(
+        tmp_path,
+        "pnpm-lock.yaml",
+        "lockfileVersion: '6.0'\n"
+        "packages:\n"
+        "  /foo@1.0.0:\n"
+        f"    dependencies:\n      keyv: {key}\n"
+        "    resolution: {integrity: sha512-parent}\n"
+        f"  {key}:{record}",
+    )
+    hits = _scan_hits(repo, _keyv_policy(tmp_path))
+    assert [(hit.ioc, hit.version_unverified) for hit in hits] == [("keyv", True)]
+
+
+def test_pnpm_v6_to_v5_conversion_matches_pnpm() -> None:
+    convert = ioc_scan._pnpm_v6_dep_path_to_v5
+    assert convert("/debug@4.4.2") == "/debug/4.4.2"
+    assert convert("/@scope/name@1.0.0") == "/@scope/name/1.0.0"
+    assert convert("registry.npmjs.org@debug/4.4.2") == "registry.npmjs.org/debug/4.4.2"
+    assert convert("/debug@4.4.2(supports-color@8.1.1)") == (
+        "/debug/4.4.2(supports-color@8.1.1)"
+    )
+    assert convert("/debug(x@1)") == "/debug(x@1)"
+    assert convert("/debug@1.0.0(x") == "/debug@1.0.0(x"
+    assert convert("/a@1.0.0(b@1.0.0)(c@2.0.0)") == "/a/1.0.0(b@1.0.0)(c@2.0.0)"
+    assert convert("/a@1.0.0(b(c@1))") == "/a@1.0.0(b(c@1))"
+    assert convert("file:../x") == "file:../x"
+
+
+@pytest.mark.parametrize(("generation", "key"), [
+    ("5.3", "localhost:4873/keyv/6.0.0"),
+    ("'6.0'", "localhost:4873/keyv@6.0.0"),
+])
+def test_pnpm_unquoted_host_port_key_is_refused(
+    tmp_path: Path, generation: str, key: str
+) -> None:
+    repo = _write_repo(
+        tmp_path,
+        "pnpm-lock.yaml",
+        f"lockfileVersion: {generation}\n"
+        "packages:\n"
+        "  /foo/1.0.0:\n"
+        f"    dependencies:\n      keyv: {key}\n"
+        "    resolution: {integrity: sha512-parent}\n"
+        f"  {key}:\n"
+        "    resolution: {integrity: sha512-test}\n",
+    )
+    hits = _scan_hits(repo, _keyv_policy(tmp_path))
+    assert [(hit.ioc, hit.version_unverified) for hit in hits] == [("keyv", True)]
+
+
+@pytest.mark.parametrize("generation", ["5.4", "'9.0'"])
+def test_pnpm_workspace_path_naming_a_listed_package_is_not_a_record(
+    tmp_path: Path, generation: str
+) -> None:
+    repo = _write_repo(
+        tmp_path,
+        "pnpm-lock.yaml",
+        f"lockfileVersion: {generation}\n"
+        "importers:\n"
+        "  examples/keyv/basic:\n"
+        "    dependencies:\n"
+        "      left-pad: 1.3.0\n"
+        "packages:\n"
+        "  /left-pad/1.3.0:\n"
+        "    resolution: {integrity: sha512-test}\n",
+    )
+    assert _scan_hits(repo, _keyv_policy(tmp_path)) == []
+
+
+@pytest.mark.parametrize(("registry", "unverified"), [
+    ("https://registry.npm.taobao.org/", False),
+    # pnpm concatenates registry + `keyv/-/keyv-4.5.4.tgz`: a fragment or query
+    # truncates that away and fetches the listed release instead.
+    ("'https://registry.npmjs.org/keyv/-/keyv-6.0.0.tgz#'", True),
+    ("'https://registry.npmjs.org/keyv/-/keyv-6.0.0.tgz?'", True),
+    ("https://registry.npmjs.org/keyv/-/keyv-6.0.0.tgz", True),
+])
+def test_pnpm_registry_field_without_tarball_must_be_a_plain_base(
+    tmp_path: Path, registry: str, unverified: bool
+) -> None:
+    repo = _write_repo(
+        tmp_path,
+        "pnpm-lock.yaml",
+        "lockfileVersion: 5.3\n"
+        "packages:\n"
+        "  /keyv/4.5.4:\n"
+        f"    resolution: {{integrity: sha512-test, registry: {registry}}}\n",
+    )
+    hits = _scan_hits(repo, _keyv_policy(tmp_path))
+    assert [hit.version_unverified for hit in hits] == ([True] if unverified else [])
+
+
+@pytest.mark.parametrize(("tarball", "hits"), [
+    ("https://registry.npmmirror.com/keyv/-/keyv-4.5.4.tgz", []),
+    ("https://registry.npmmirror.com/keyv/download/keyv-4.5.4.tgz", []),
+    ("https://registry.npmmirror.com/keyv/download/keyv-6.0.0.tgz", ["keyv"]),
+])
+def test_pnpm_mirror_record_is_checked_against_its_tarball(
+    tmp_path: Path, tarball: str, hits: list[str]
+) -> None:
+    # A mirror lockfile (as npmmirror users get) clears a clean release; a
+    # tarball naming another release keeps the hit.
+    repo = _write_repo(
+        tmp_path,
+        "pnpm-lock.yaml",
+        "lockfileVersion: 5.3\n"
+        "specifiers:\n  keyv: ^4.5.4\n"
+        "dependencies:\n  keyv: registry.npmmirror.com/keyv/4.5.4\n"
+        "packages:\n"
+        "  registry.npmmirror.com/keyv/4.5.4:\n"
+        "    resolution: {integrity: sha512-test, "
+        f"registry: https://registry.npmmirror.com/, tarball: {tarball}}}\n",
+    )
+    assert [hit.ioc for hit in _scan_hits(repo, _keyv_policy(tmp_path))] == hits
+
+
+@pytest.mark.parametrize(("version", "url", "hits"), [
+    ("4.5.4", _KEYV_454, []),
+    ("6.0.0", _KEYV_600, ["keyv"]),
+])
+def test_yarn_classic_quoted_keys_are_exact(
+    tmp_path: Path, version: str, url: str, hits: list[str]
+) -> None:
+    # Hand-edited or converter-written lockfiles may quote every key; Yarn reads them alike.
+    repo = _write_repo(
+        tmp_path,
+        "yarn.lock",
+        f'"keyv@^{version}":\n  "version" "{version}"\n  "resolved" "{url}"\n',
+    )
+    found = _scan_hits(repo, _keyv_policy(tmp_path))
+    assert [hit.ioc for hit in found] == hits
+    assert not any(hit.version_unverified for hit in found)
 
 
 def test_yarn_berry_renamed_url_resolution_keeps_hit(tmp_path: Path) -> None:

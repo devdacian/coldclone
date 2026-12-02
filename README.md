@@ -44,10 +44,12 @@ extractor finding no installed record clears a textual metadata-only match. Lega
 provenance but are not required for clearance.
 
 Exact extraction covers package-lock, Yarn Classic, structurally validated Yarn
-Berry `npm:` locators (lockfile `__metadata.version` 6, 7, 8, 9 and 10; any other
+Berry `npm:` locators (lockfile `__metadata.version` 4 to 10; any other
 generation keeps a version-scoped hit), structurally validated pnpm package keys/importer
-versions (`overrides:` selectors are not install records; importer versions may
-carry a peer suffix such as `1.7.7(debug@4.3.7)`; a lockfile that starts with
+versions (`lockfileVersion` 5.1 to 5.4, 6.0 and 9.0; `overrides:` selectors are not install
+records; keys and importer versions may carry a peer suffix such as `1.7.7(debug@4.3.7)` or
+5.x's `4.3.4_supports-color@8.1.1`, and 5.x/6.0 prefix the registry host for a non-default
+registry, as in `registry.npmmirror.com/debug/4.3.4`; a lockfile that starts with
 `---` is split the way pnpm splits it, after a BOM strip and CRLF-to-LF, at the
 first `\n---\n` into the env lockfile and the main lockfile, each verified on
 its own, with `configDependencies` / `packageManagerDependencies` importer
@@ -56,7 +58,10 @@ Cargo. npm-family package managers download a recorded tarball URL verbatim
 (package-lock and Yarn Classic `resolved`, pnpm `resolution.tarball`, Bun's
 tarball field), and a hand-edited lockfile can forge the matching `integrity`
 too. So a version is only trusted when that URL is exactly the
-`<name>/-/<name>-<version>.tgz` of the recorded release, with no query,
+`<name>/-/<name>-<version>.tgz` (or the cnpm/npmmirror
+`<name>/download/<name>-<version>.tgz`) of the recorded release (a cnpm/Taobao-era
+`?cache=0&sync_timestamp=...&other_urls=...` query is accepted only when every `other_urls` is
+that same release's tarball), with no other query,
 credentials, percent-encoding, or dot segments. A record of another identity
 whose fetched URL or git source names the package (a renamed install) keeps
 the hit. Integrity metadata is ignored. A `bun.lockb` whose binary layout does
@@ -160,7 +165,7 @@ decision unchanged. Use `--offline` to disable network lookups. Policy syntax
 errors still fail the IoC gate closed. To keep hostile input from amplifying host
 work, lockfiles over 8 MiB fail closed, aggregate lockfile input is capped at
 64 MiB, discovery is capped at 100,000 entries and 1,024 lockfiles, exact
-extraction is capped at 16 policy identities per lockfile (additional
+extraction is capped at 64 policy identities per lockfile (additional
 candidates remain blocking name hits), and a scan makes at most 10 OSV requests
 with a five-second timeout each.
 
